@@ -111,6 +111,7 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 .porta{background:#fff;border:1.5px solid #333;border-radius:6px;padding:0 5px;font:800 12px/18px Figtree,system-ui,sans-serif;box-shadow:none;color:#111}.porta::before{display:none}
 #map:not(.perto) .porta{display:none}
 .info .leaflet-popup-content{margin:10px 12px;font:15px/1.35 Figtree,system-ui,sans-serif}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}.nav b{width:100%;font-size:13px;color:var(--mute)}
 #toast{position:fixed;z-index:900;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw}
 #dlg{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.4);display:none;place-items:center;padding:20px}
 #dlg>div{background:#fff;border-radius:16px;padding:20px;max-width:380px;width:100%}
@@ -170,7 +171,6 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 {
 /* ================== Dados ================== */
@@ -437,7 +437,7 @@ function abrirCasa(id) {
     <label for="f_notas">Notas</label><textarea id="f_notas">${esc(c.notas)}</textarea>
     <div class="btns">
       <button class="btn pri" type="submit">Guardar</button>
-      ${c.lat != null ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}" target="_blank" rel="noopener">Ir (Google Maps)</a><a class="btn" style="background:#33ccff;color:#06283d" href="https://waze.com/ul?ll=${c.lat},${c.lng}&navigate=yes" target="_blank" rel="noopener">Ir com Waze</a>` : `<button class="btn" type="button" id="b_geo">Procurar morada</button><button class="btn" type="button" id="b_put">Pôr no mapa</button>`}
+      ${c.lat != null ? `<span class="nav"><b>Ir até lá:</b><a class="btn" style="background:#33ccff;color:#06283d" href="https://waze.com/ul?ll=${c.lat},${c.lng}&navigate=yes" target="_blank" rel="noopener">Waze</a><a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}&travelmode=driving" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="https://maps.apple.com/?daddr=${c.lat},${c.lng}&dirflg=d" target="_blank" rel="noopener">Mapas do iPhone</a></span>` : `<button class="btn" type="button" id="b_geo">Procurar morada</button><button class="btn" type="button" id="b_put">Pôr no mapa</button>`}
       <span id="contacto" style="display:contents"></span>
       ${c._novo ? '' : '<button class="btn del" type="button" id="b_del">Apagar</button>'}
     </div>
@@ -611,7 +611,7 @@ function menu() {
     <h3>Operadoras e cores das bandeiras</h3>
     <div id="opList"></div>
     <div class="btns"><button class="btn" id="m_addOp">+ Operadora</button><button class="btn pri" id="m_saveS">Guardar definições</button></div>
-    <p class="muted">Versão da app: 18/12 · 22h00</p>
+    <p class="muted">Versão da app: 18/12 · 22h05</p>
     <h3>Legenda</h3>
     <p class="muted">A cor da bandeira é a operadora. A bolinha no canto é o estado: <span style="color:#0a5cff">●</span> por visitar, <span style="color:#7b4dff">●</span> voltar, <span style="color:#00a05a">●</span> cliente, <span style="color:#8a929c">●</span> sem interesse, <b style="color:#e67700">!</b> renovação ou extras a chegar, <b style="color:#d62828">!</b> já pode renovar. Toque longo no mapa também cria uma casa.</p>
   `, 'menu');
@@ -731,7 +731,7 @@ async function sincronizar() {
 function pintaSync() { const el = $('syncEst'); if (el) el.textContent = syncEstado; }
 function syncBox() {
   const box = $('syncBox'); if (!box) return;
-  if (!sb) { box.innerHTML = '<p class="muted">Ainda não configurada.</p>'; return; }
+  if (!sb) { box.innerHTML = '<p class="muted">A ligar… (precisa de internet)</p>'; return; }
   if (sessao) {
     box.innerHTML = `<p class="muted" style="margin:6px 0">Ligado como <b>${esc(sessao.user.email)}</b>. Os clientes aparecem em todos os aparelhos com esta conta.</p><p id="syncEst" class="muted" style="margin:0"></p>
       <div class="btns" style="margin-top:8px"><button class="btn pri" id="s_now">Sincronizar agora</button><button class="btn" id="s_out">Sair</button></div>`;
@@ -756,7 +756,16 @@ function syncBox() {
     $('l_new').onclick = () => go(true);
   }
 }
-if (SUPA_URL && SUPA_KEY && window.supabase) {
+/* A biblioteca do Supabase carrega em segundo plano, para o mapa abrir mais depressa */
+function carregarSupa() {
+  const sc = document.createElement('script');
+  sc.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js';
+  sc.onload = iniciarSupa;
+  document.head.appendChild(sc);
+}
+function iniciarSupa() {
+if (!(SUPA_URL && SUPA_KEY && window.supabase)) return;
+{
   sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, {auth:{persistSession:true, autoRefreshToken:true, storageKey:'mapaClientes.auth'}});
   sb.auth.getSession().then(({data}) => { sessao = data.session; if (sessao) { sincronizar(); ouvir(); } if ($('sheet').dataset.view === 'menu') syncBox(); });
   let canal = null;
@@ -772,6 +781,7 @@ if (SUPA_URL && SUPA_KEY && window.supabase) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
   addEventListener('online', () => sincronizar());
   setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 60000);
+}
 }
 
 /* ================== Notificações push ==================
@@ -867,6 +877,7 @@ $('cliList').onclick = async e => {
 };
 
 draw();
+carregarSupa();
 if (location.hash === '#clientes') setAba('cli');
 addEventListener('hashchange', () => { if (location.hash === '#clientes') setAba('cli'); });
 /* Se o localStorage foi limpo mas a cópia interna (IndexedDB) existe, recupera-a */
