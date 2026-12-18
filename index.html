@@ -215,7 +215,10 @@ minZ(); addEventListener('resize', minZ);
 const start = DB.view;
 if (start && PT.pad(0.05).contains([start.lat, start.lng])) map.setView([start.lat, start.lng], Math.max(start.z, map.getMinZoom())); else map.fitBounds(PT);
 const camadas = {
-  mapa: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, bounds:PT.pad(0.1), attribution:'© OpenStreetMap'}),
+  /* Aberto como ficheiro (sem endereço https) o OpenStreetMap recusa as imagens; aí usa-se o mapa da CARTO, com os mesmos dados */
+  mapa: location.protocol === 'https:'
+    ? L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, bounds:PT.pad(0.1), attribution:'© OpenStreetMap'})
+    : L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom:19, subdomains:'abcd', bounds:PT.pad(0.1), attribution:'© OpenStreetMap © CARTO'}),
   sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, bounds:PT.pad(0.1), attribution:'Imagens © Esri'})
 };
 let camada = 'mapa'; camadas.mapa.addTo(map);
