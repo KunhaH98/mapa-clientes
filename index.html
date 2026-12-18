@@ -67,7 +67,7 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 .st-ok{background:#e6f6ee}.st-soon{background:#fff1dc}.st-now{background:#fde2e2}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .btn{height:46px;border:0;border-radius:12px;padding:0 18px;font-weight:800;background:var(--soft);display:inline-flex;align-items:center;text-decoration:none;color:var(--ink);font-size:15px}
-.btn.pri{background:var(--ink);color:#fff}.btn.del{color:var(--bad)}
+.btn{gap:6px}.btn.pri{background:var(--ink);color:#fff}.btn.del{color:var(--bad)}
 .muted{color:var(--mute);font-size:14px}
 .item{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 2px}
 .item .dot{width:16px;height:16px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.25)}
@@ -392,6 +392,7 @@ function abrirCasa(id) {
     <div class="btns">
       <button class="btn pri" type="submit">Guardar</button>
       ${c.lat != null ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}" target="_blank" rel="noopener">Ir (GPS)</a>` : `<button class="btn" type="button" id="b_geo">Procurar morada</button><button class="btn" type="button" id="b_put">Pôr no mapa</button>`}
+      <span id="contacto" style="display:contents"></span>
       ${c._novo ? '' : '<button class="btn del" type="button" id="b_del">Apagar</button>'}
     </div>
     ${c.lat != null ? '<p class="muted">Para acertar a posição, arraste a bandeira no mapa enquanto esta ficha está aberta.</p>' : '<p class="muted">Este cliente ainda não tem posição no mapa.</p>'}
@@ -403,6 +404,11 @@ function abrirCasa(id) {
   const lerForm = () => ({...c, ...st, morada:$('f_morada').value.trim(), nome:$('f_nome').value.trim(), nif:$('f_nif').value.trim(), telefone:$('f_tel').value.trim(), registo:$('f_reg').value, inicio:$('f_ini').value, contratoFalta:$('f_cm').value, extrasFalta:$('f_em').value, notas:$('f_notas').value});
   function upd() {
     const t = lerForm(), r = calc(t);
+    /* Ligar e WhatsApp: números portugueses de 9 dígitos ganham o +351 */
+    let n = String(t.telefone || '').replace(/[^\d+]/g, '').replace(/^00/, '+');
+    if (/^\d{9}$/.test(n)) n = '+351' + n;
+    const wa = n.replace(/\D/g, '');
+    $('contacto').innerHTML = wa.length >= 9 ? `<a class="btn" href="tel:${esc(n)}">Ligar</a><a class="btn" style="background:#25d366;color:#fff" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : '';
     $('extF').style.display = t.extras === 'Sim' ? '' : 'none';
     $('renBox').innerHTML = r.renova ? `<div class="status st-${r.ren}"><strong>${renTxt(r)}</strong>Renovação a ${fmtD(r.renova)} · ${diasTxt(r.dRen)}</div>` : '';
     $('extBox').innerHTML = r.fimExt ? `<div class="status st-${r.ext === 'end' ? 'now' : r.ext}"><strong>${extTxt(r)}</strong>Extras acabam a ${fmtD(r.fimExt)} · ${diasTxt(r.dExt)}</div>` : '';
@@ -755,7 +761,7 @@ function renderCli() {
         r.ren ? `<span class="tag ${r.ren}">${r.ren === 'now' ? 'Pode renovar' : r.ren === 'soon' ? 'Renova em ' + r.dRen + ' dias' : 'Renova a ' + fmtD(r.renova)}</span>` : '',
         r.ext === 'end' || r.ext === 'soon' ? `<span class="tag soon">${extTxt(r)}</span>` : ''
       ].join('');
-      return `<div class="cli"><div class="info" data-open="${esc(c.id)}"><b>${esc(c.nome || 'Sem nome')}</b><span>${esc([c.nif && 'NIF ' + c.nif, c.morada].filter(Boolean).join(' · '))}</span></div>
+      return `<div class="cli"><div class="info" data-open="${esc(c.id)}"><b>${esc(c.nome || 'Sem nome')}</b><span>${esc([c.nif && 'NIF ' + c.nif, c.telefone, c.morada].filter(Boolean).join(' · '))}</span></div>
         ${c.lat != null ? `<button class="mapb" data-ver="${esc(c.id)}">Ver no mapa</button>` : `<button class="mapb put" data-put="${esc(c.id)}">Pôr no mapa</button>`}
         <div class="tags">${tags}</div></div>`;
     }).join('') : `<p class="muted" style="margin-top:20px">${todos.length ? 'Nenhum cliente com este filtro.' : 'Ainda não há clientes. Toque em “+ Novo cliente” para adicionar o primeiro, ou importe o Excel no menu do mapa (☰).'}</p>`);
