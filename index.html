@@ -162,6 +162,7 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 {
 /* ================== Dados ================== */
@@ -192,6 +193,7 @@ const save = () => {
   const txt = JSON.stringify(DB);
   try { localStorage.setItem(KEY, txt); } catch(e) {}
   idb('readwrite', st => st.put(txt, 'db')).catch(() => {});
+  if (!save.quiet && window.agendarSync) agendarSync();
 };
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e) {}
 
@@ -292,7 +294,7 @@ function draw() {
     if (!m) {
       m = L.marker([c.lat, c.lng], {icon:flagIcon(c), draggable:false, keyboard:true, title:c.nome || c.morada || 'Casa'}).addTo(map);
       m.on('click', () => abrirCasa(c.id));
-      m.on('dragend', e => { const k = DB.casas.find(x => x.id === c.id); if (!k) return; const p = e.target.getLatLng(); k.lat = p.lat; k.lng = p.lng; save(); toast('Posição atualizada'); });
+      m.on('dragend', e => { const k = DB.casas.find(x => x.id === c.id); if (!k) return; const p = e.target.getLatLng(); k.lat = p.lat; k.lng = p.lng; k.atualizado = new Date().toISOString(); save(); toast('Posição atualizada'); });
       markers.set(c.id, m);
     } else { m.setLatLng([c.lat, c.lng]); m.setIcon(flagIcon(c)); }
     m.options.title = c.nome || c.morada || 'Casa';
@@ -335,7 +337,7 @@ let colocarId = null;
 map.on('click', e => {
   if (!modoAdd) return;
   setAdd(false);
-  if (colocarId) { const c = DB.casas.find(x => x.id === colocarId); colocarId = null; if (c) { c.lat = e.latlng.lat; c.lng = e.latlng.lng; save(); draw(); abrirCasa(c.id); } return; }
+  if (colocarId) { const c = DB.casas.find(x => x.id === colocarId); colocarId = null; if (c) { c.lat = e.latlng.lat; c.lng = e.latlng.lng; c.atualizado = new Date().toISOString(); save(); draw(); abrirCasa(c.id); } return; }
   novaCasa(e.latlng);
 });
 map.on('contextmenu', e => { if (!modoAdd) novaCasa(e.latlng); });
@@ -411,7 +413,7 @@ function abrirCasa(id) {
     Object.assign(c, lerForm()); delete c._novo; c.atualizado = new Date().toISOString();
     save(); editId = null; draw(); fechar(); toast('Guardado');
   };
-  if ($('b_del')) $('b_del').onclick = async () => { if (await pergunta(`Apagar ${c.nome || c.morada || 'esta casa'}?`, 'Apagar')) { DB.casas = DB.casas.filter(x => x.id !== c.id); save(); editId = null; draw(); fechar(); toast('Apagado'); } };
+  if ($('b_del')) $('b_del').onclick = async () => { if (await pergunta(`Apagar ${c.nome || c.morada || 'esta casa'}?`, 'Apagar')) { DB.casas = DB.casas.filter(x => x.id !== c.id); (DB.apagados ||= {})[c.id] = new Date().toISOString(); save(); editId = null; draw(); fechar(); toast('Apagado'); } };
   if ($('b_put')) $('b_put').onclick = () => { Object.assign(c, lerForm()); delete c._novo; save(); setAba('mapa'); colocarId = c.id; editId = null; $('sheet').classList.remove('open'); setAdd(true); $('hint').textContent = 'Toque no mapa onde fica a casa de ' + (c.nome || 'este cliente'); };
   if ($('b_geo')) $('b_geo').onclick = async () => { Object.assign(c, lerForm()); delete c._novo; save(); const ok = await geocodificar(c); if (ok) { draw(); abrirCasa(c.id); } else toast('Morada não encontrada. Use "Pôr no mapa".'); };
 }
@@ -450,7 +452,7 @@ async function buscarWeb(q) {
 }
 async function geocodificar(c) {
   if (!c.morada) return false;
-  try { const j = await nominatim(c.morada); if (!j.length) return false; c.lat = +j[0].lat; c.lng = +j[0].lon; save(); return true; } catch(e) { return false; }
+  try { const j = await nominatim(c.morada); if (!j.length) return false; c.lat = +j[0].lat; c.lng = +j[0].lon; c.atualizado = new Date().toISOString(); save(); return true; } catch(e) { return false; }
 }
 
 /* ================== GPS ================== */
@@ -533,6 +535,8 @@ function menu() {
       <div><b>${DB.casas.length}</b><span>casas marcadas</span></div>
     </div>
     <p class="muted">Os dados ficam guardados neste telemóvel, em dois sítios, e não vão para nenhum servidor. ${DB.ultimaCopia ? 'Última cópia de segurança: ' + fmtD(new Date(DB.ultimaCopia)) + '.' : 'Ainda sem cópia de segurança.'} A app lembra-o de fazer uma cópia todas as semanas. No iPhone, use a app a partir do ícone no ecrã principal para o Safari não apagar os dados.</p>
+    <h3>Sincronização entre aparelhos</h3>
+    <div id="syncBox"></div>
     <h3>Excel</h3>
     <div class="btns" style="margin-top:8px">
       <button class="btn" id="m_impX">Importar Excel de clientes</button>
@@ -565,7 +569,7 @@ function menu() {
   $('m_saveS').onclick = () => {
     const n = (id, d) => Math.max(0, parseInt($(id).value) || d);
     Object.assign(s, {contrato:n('s_c', 20) || 20, calcInicio:$('s_ci').value === '1', avisoRen:n('s_ar', 60), avisoExt:n('s_ae', 30), ops:ops.filter(o => o.nome.trim())});
-    save(); for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); toast('Definições guardadas');
+    DB.settingsAt = new Date().toISOString(); save(); for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); toast('Definições guardadas');
   };
   $('m_bk').onclick = copiaSeguranca;
   $('m_rs').onclick = () => escolher('.json,application/json', async f => {
@@ -573,6 +577,7 @@ function menu() {
     catch(e) { toast('Ficheiro de cópia inválido'); }
   });
   $('m_impX').onclick = () => escolher('.xlsx,.xls,.csv', importarExcel);
+  syncBox();
   $('m_expX').onclick = exportarExcel;
 }
 $('menuBtn').onclick = () => $('sheet').dataset.view === 'menu' ? fechar() : menu();
@@ -605,8 +610,8 @@ async function importarExcel(f) {
         contratoFalta:String(g(r, 'Meses em falta contrato') || ''), notas:String(g(r, 'Notas') || '')};
       const opn = String(g(r, 'Operadora') || '').trim().toLowerCase();
       const ex = DB.casas.find(c => (nif && c.nif === nif) || (!nif && c.nome === nome));
-      if (ex) { Object.assign(ex, dados); atual++; }
-      else { DB.casas.push({id:uid(), lat:null, lng:null, operadora:(DB.settings.ops.find(o => o.nome.toLowerCase() === opn) || {id:'vodafone'}).id, estado:'cliente', telefone:'', criado:new Date().toISOString(), ...dados}); novos++; }
+      if (ex) { Object.assign(ex, dados, {atualizado:new Date().toISOString()}); atual++; }
+      else { DB.casas.push({id:uid(), lat:null, lng:null, operadora:(DB.settings.ops.find(o => o.nome.toLowerCase() === opn) || {id:'vodafone'}).id, estado:'cliente', telefone:'', criado:new Date().toISOString(), atualizado:new Date().toISOString(), ...dados}); novos++; }
     }
     save(); draw(); lista();
     toast(`${novos} clientes novos, ${atual} atualizados`);
@@ -627,6 +632,90 @@ function exportarExcel() {
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Clientes');
   const out = XLSX.write(wb, {bookType:'xlsx', type:'array'});
   baixar(new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), `clientes-mapa-${isoD(today())}.xlsx`);
+}
+
+/* ================== Sincronização (Supabase) ==================
+   Os dados de cada conta ficam numa linha da tabela "dados", protegida por login (só o dono a lê). */
+const SUPA_URL = 'https://gvnfpaqkvtmdbmqczahs.supabase.co';
+const SUPA_KEY = 'sb_publishable_j9MDNx3ErFp8129UHik4yw_-zhdqxN-';   // chave pública (publishable), feita para ir dentro da app
+let sb = null, sessao = null, syncT = null, syncEstado = '';
+const t0 = x => Date.parse(x?.atualizado || x?.criado || 0) || 0;
+function juntar(loc, rem) {
+  if (!rem || !Array.isArray(rem.casas)) return loc;
+  const out = {...loc}, ap = {...(rem.apagados || {})};
+  for (const [k, v] of Object.entries(loc.apagados || {})) if (!ap[k] || ap[k] < v) ap[k] = v;
+  const m = new Map();
+  for (const c of rem.casas) m.set(c.id, c);
+  for (const c of loc.casas) { if (c._novo) continue; const r = m.get(c.id); if (!r || t0(c) >= t0(r)) m.set(c.id, c); }
+  out.casas = [...m.values()].filter(c => !(ap[c.id] && Date.parse(ap[c.id]) >= t0(c)));
+  for (const c of loc.casas) if (c._novo) out.casas.push(c);
+  out.apagados = ap;
+  if (rem.settings && (Date.parse(rem.settingsAt || 0) || 0) > (Date.parse(loc.settingsAt || 0) || 0)) { out.settings = rem.settings; out.settingsAt = rem.settingsAt; }
+  if (rem.ultimaCopia && (!loc.ultimaCopia || rem.ultimaCopia > loc.ultimaCopia)) out.ultimaCopia = rem.ultimaCopia;
+  return out;
+}
+window.agendarSync = () => { if (!sessao) return; clearTimeout(syncT); syncT = setTimeout(sincronizar, 1500); };
+async function sincronizar() {
+  if (!sb || !sessao) return;
+  try {
+    syncEstado = 'A sincronizar…'; pintaSync();
+    const {data:row, error:e1} = await sb.from('dados').select('data').eq('user_id', sessao.user.id).maybeSingle();
+    if (e1) throw e1;
+    const antes = JSON.stringify(DB.casas) + JSON.stringify(DB.settings);
+    const novo = juntar(DB, row && row.data);
+    DB = novo; save.quiet = true; save(); save.quiet = false;
+    const {view, ...envio} = DB; envio.casas = envio.casas.filter(c => !c._novo);
+    const {error:e2} = await sb.from('dados').upsert({user_id:sessao.user.id, data:envio, updated_at:new Date().toISOString()});
+    if (e2) throw e2;
+    if (JSON.stringify(DB.casas) + JSON.stringify(DB.settings) !== antes) { for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); }
+    syncEstado = 'Sincronizado às ' + new Date().toLocaleTimeString('pt-PT', {hour:'2-digit', minute:'2-digit'});
+  } catch(e) { syncEstado = navigator.onLine === false ? 'Sem internet. Sincroniza quando voltar a ligação.' : 'Erro ao sincronizar: ' + (e.message || e); }
+  pintaSync();
+}
+function pintaSync() { const el = $('syncEst'); if (el) el.textContent = syncEstado; }
+function syncBox() {
+  const box = $('syncBox'); if (!box) return;
+  if (!sb) { box.innerHTML = '<p class="muted">Ainda não configurada.</p>'; return; }
+  if (sessao) {
+    box.innerHTML = `<p class="muted" style="margin:6px 0">Ligado como <b>${esc(sessao.user.email)}</b>. Os clientes aparecem em todos os aparelhos com esta conta.</p><p id="syncEst" class="muted" style="margin:0"></p>
+      <div class="btns" style="margin-top:8px"><button class="btn pri" id="s_now">Sincronizar agora</button><button class="btn" id="s_out">Sair</button></div>`;
+    pintaSync();
+    $('s_now').onclick = sincronizar;
+    $('s_out').onclick = async () => { if (await pergunta('Sair da conta? Os dados ficam neste aparelho, mas deixam de sincronizar.', 'Sair')) { await sb.auth.signOut(); sessao = null; syncBox(); } };
+  } else {
+    box.innerHTML = `<p class="muted" style="margin:6px 0">Entre com a mesma conta no PC e no telemóvel para verem os mesmos clientes.</p>
+      <form id="loginF"><label for="l_mail">E-mail</label><input id="l_mail" type="email" autocomplete="username" required>
+      <label for="l_pass">Palavra-passe</label><input id="l_pass" type="password" autocomplete="current-password" minlength="6" required>
+      <div class="btns"><button class="btn pri" type="submit">Entrar</button><button class="btn" type="button" id="l_new">Criar conta</button></div></form><p id="syncEst" class="muted"></p>`;
+    const go = async criar => {
+      const email = $('l_mail').value.trim(), password = $('l_pass').value;
+      if (!email || password.length < 6) { syncEstado = 'Escreva o e-mail e uma palavra-passe com pelo menos 6 caracteres.'; return pintaSync(); }
+      syncEstado = 'A entrar…'; pintaSync();
+      const {data, error} = criar ? await sb.auth.signUp({email, password}) : await sb.auth.signInWithPassword({email, password});
+      if (error) { syncEstado = error.message.includes('Invalid login') ? 'E-mail ou palavra-passe errados.' : 'Erro: ' + error.message; return pintaSync(); }
+      if (!data.session) { syncEstado = 'Conta criada. Confirme o e-mail recebido e depois carregue em Entrar.'; return pintaSync(); }
+      sessao = data.session; syncBox(); sincronizar();
+    };
+    $('loginF').onsubmit = e => { e.preventDefault(); go(false); };
+    $('l_new').onclick = () => go(true);
+  }
+}
+if (SUPA_URL && SUPA_KEY && window.supabase) {
+  sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, {auth:{persistSession:true, autoRefreshToken:true, storageKey:'mapaClientes.auth'}});
+  sb.auth.getSession().then(({data}) => { sessao = data.session; if (sessao) { sincronizar(); ouvir(); } if ($('sheet').dataset.view === 'menu') syncBox(); });
+  let canal = null;
+  const ouvir = () => {
+    if (canal) { sb.removeChannel(canal); canal = null; }
+    if (!sessao) return;
+    /* Tempo real: quando outro aparelho grava, este sincroniza logo */
+    canal = sb.channel('dados-' + sessao.user.id)
+      .on('postgres_changes', {event:'*', schema:'public', table:'dados', filter:'user_id=eq.' + sessao.user.id}, () => { clearTimeout(syncT); syncT = setTimeout(sincronizar, 400); })
+      .subscribe();
+  };
+  sb.auth.onAuthStateChange((ev, s) => { const antes = sessao?.user?.id; sessao = s; if ((s?.user?.id) !== antes) setTimeout(ouvir, 0); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
+  addEventListener('online', () => sincronizar());
+  setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 60000);
 }
 
 /* ================== Aba Clientes (base de dados) ================== */
@@ -693,7 +782,7 @@ idb('readonly', st => st.get('db')).then(txt => {
   avisoCopia();
 }).catch(() => avisoCopia());
 function avisoCopia() {
-  if (!DB.casas.length) return;
+  if (!DB.casas.length || sessao) return;
   const dias = DB.ultimaCopia ? Math.floor((Date.now() - Date.parse(DB.ultimaCopia)) / 864e5) : 999;
   if (dias < 7) return;
   const b = $('bkBar'); b.style.display = 'flex';
