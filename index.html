@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Clientes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -258,16 +260,26 @@ const minZ = () => { const z = map.getBoundsZoom(PT, false); map.setMinZoom(Math
 minZ(); addEventListener('resize', minZ);
 const start = DB.view;
 if (start && PT.pad(0.05).contains([start.lat, start.lng])) map.setView([start.lat, start.lng], Math.max(start.z, map.getMinZoom())); else map.fitBounds(PT);
+/* Três vistas: mapa de ruas (números de porta a partir do zoom 18), satélite com nomes das ruas, e mapa detalhado */
+const Z = {maxZoom:21, maxNativeZoom:19, bounds:PT.pad(0.1)};
 const camadas = {
   /* Aberto como ficheiro (sem endereço https) o OpenStreetMap recusa as imagens; aí usa-se o mapa da CARTO, com os mesmos dados */
   mapa: location.protocol === 'https:'
-    ? L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, bounds:PT.pad(0.1), attribution:'© OpenStreetMap'})
-    : L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom:19, subdomains:'abcd', bounds:PT.pad(0.1), attribution:'© OpenStreetMap © CARTO'}),
-  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, bounds:PT.pad(0.1), attribution:'Imagens © Esri'})
+    ? L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {...Z, attribution:'© OpenStreetMap'})
+    : L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {...Z, maxNativeZoom:20, subdomains:'abcd', attribution:'© OpenStreetMap © CARTO'}),
+  sat: L.layerGroup([
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {...Z, attribution:'Imagens © Esri'}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {...Z, opacity:.9}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {...Z})
+  ]),
+  detalhe: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {...Z, maxNativeZoom:20, subdomains:'abcd', attribution:'© OpenStreetMap © CARTO'})
 };
-let camada = 'mapa'; camadas.mapa.addTo(map);
-$('layerBtn').onclick = () => { map.removeLayer(camadas[camada]); camada = camada === 'mapa' ? 'sat' : 'mapa'; camadas[camada].addTo(map); toast(camada === 'sat' ? 'Vista de satélite' : 'Vista de mapa'); };
-map.on('moveend', () => { const c = map.getCenter(); DB.view = {lat:c.lat, lng:c.lng, z:map.getZoom()}; save(); });
+const NOMES = {mapa:'Mapa de ruas', sat:'Satélite com ruas', detalhe:'Mapa detalhado'}, ORDEM = ['mapa', 'sat', 'detalhe'];
+let camada = 'mapa';
+try { const c = localStorage.getItem(KEY + '.camada'); if (camadas[c]) camada = c; } catch(e) {}
+camadas[camada].addTo(map);
+$('layerBtn').onclick = () => { map.removeLayer(camadas[camada]); camada = ORDEM[(ORDEM.indexOf(camada) + 1) % ORDEM.length]; camadas[camada].addTo(map); try { localStorage.setItem(KEY + '.camada', camada); } catch(e) {} toast(NOMES[camada] + (map.getZoom() < 18 ? ' · aproxime para ver os números das portas' : '')); };
+map.on('moveend', () => { const c = map.getCenter(); DB.view = {lat:c.lat, lng:c.lng, z:map.getZoom()}; save.quiet = true; save(); save.quiet = false; });
 
 function flagIcon(c) {
   const o = op(c.operadora), r = c.estado === 'cliente' ? calc(c) : {};
@@ -543,6 +555,8 @@ function menu() {
     <p class="muted">Os dados ficam guardados neste telemóvel, em dois sítios, e não vão para nenhum servidor. ${DB.ultimaCopia ? 'Última cópia de segurança: ' + fmtD(new Date(DB.ultimaCopia)) + '.' : 'Ainda sem cópia de segurança.'} A app lembra-o de fazer uma cópia todas as semanas. No iPhone, use a app a partir do ícone no ecrã principal para o Safari não apagar os dados.</p>
     <h3>Sincronização entre aparelhos</h3>
     <div id="syncBox"></div>
+    <h3>Notificações</h3>
+    <div id="pushBox"></div>
     <h3>Excel</h3>
     <div class="btns" style="margin-top:8px">
       <button class="btn" id="m_impX">Importar Excel de clientes</button>
@@ -583,7 +597,7 @@ function menu() {
     catch(e) { toast('Ficheiro de cópia inválido'); }
   });
   $('m_impX').onclick = () => escolher('.xlsx,.xls,.csv', importarExcel);
-  syncBox();
+  syncBox(); pushBox();
   $('m_expX').onclick = exportarExcel;
 }
 $('menuBtn').onclick = () => $('sheet').dataset.view === 'menu' ? fechar() : menu();
@@ -724,6 +738,43 @@ if (SUPA_URL && SUPA_KEY && window.supabase) {
   setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 60000);
 }
 
+/* ================== Notificações push ==================
+   Todas as manhãs o servidor (Supabase) vê as renovações e os extras e envia um resumo para os aparelhos ativados. */
+const VAPID_PUB = 'BDhlwdEXYZYvSAhzljvUjEoNzFhu-XFbDdeEAaV03ymmLpDGqTul62pgsn6UeJl3os2XjQpthyVa_X1sySV9v20';
+const swReg = ('serviceWorker' in navigator && location.protocol === 'https:') ? navigator.serviceWorker.register('sw.js').catch(() => null) : Promise.resolve(null);
+const b64u = t => { const p = '='.repeat((4 - t.length % 4) % 4), r = atob((t + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+async function pushBox() {
+  const box = $('pushBox'); if (!box) return;
+  const msg = t => box.innerHTML = `<p class="muted" style="margin:6px 0">${t}</p>`;
+  if (!sb) return msg('Precisa da sincronização ativa.');
+  if (!sessao) return msg('Entre na sua conta (acima) para ativar as notificações.');
+  if (ios && !standalone) return msg('No iPhone, as notificações só funcionam com a app no ecrã principal: no Safari toque em Partilhar → Adicionar ao ecrã principal, e abra a app pelo ícone.');
+  if (!('PushManager' in window) || !('Notification' in window)) return msg('Este navegador não suporta notificações.');
+  const reg = await swReg; if (!reg) return msg('Não foi possível preparar as notificações neste navegador.');
+  const sub = await reg.pushManager.getSubscription();
+  const ativo = sub && Notification.permission === 'granted';
+  box.innerHTML = `<p class="muted" style="margin:6px 0">${ativo ? 'Ativas neste aparelho. Recebe um resumo todas as manhãs (cerca das 9h) quando há clientes que podem renovar, renovações a chegar ou extras a terminar.' : Notification.permission === 'denied' ? 'As notificações estão bloqueadas. Ative-as nas definições do telemóvel/navegador para esta app.' : 'Receba um resumo todas as manhãs com as renovações e os extras a terminar.'}</p><p id="pushEst" class="muted" style="margin:0"></p>
+    <div class="btns" style="margin-top:8px">${ativo ? '<button class="btn" id="p_test">Enviar notificação de teste</button><button class="btn" id="p_off">Desativar</button>' : Notification.permission === 'denied' ? '' : '<button class="btn pri" id="p_on">Ativar notificações</button>'}</div>`;
+  const est = t => { const e = $('pushEst'); if (e) e.textContent = t; };
+  if ($('p_on')) $('p_on').onclick = async () => {
+    try {
+      if (await Notification.requestPermission() !== 'granted') return pushBox();
+      const s2 = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64u(VAPID_PUB)});
+      const j = s2.toJSON();
+      const {error} = await sb.from('push_subs').upsert({endpoint:j.endpoint, sub:j, user_id:sessao.user.id, aparelho:(ios ? 'iPhone' : navigator.platform || 'PC')});
+      if (error) throw error;
+      pushBox(); toast('Notificações ativadas');
+    } catch(e) { est('Erro: ' + (e.message || e)); }
+  };
+  if ($('p_off')) $('p_off').onclick = async () => { try { await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); } catch(e) {} pushBox(); };
+  if ($('p_test')) $('p_test').onclick = async () => {
+    est('A enviar…');
+    const {data, error} = await sb.functions.invoke('lembretes', {body:{teste:true}});
+    est(error ? 'Erro: ' + error.message : (data && data.enviadas ? 'Enviada. Deve chegar em segundos.' : 'O servidor não encontrou este aparelho. Desative e volte a ativar.'));
+  };
+}
+
 /* ================== Aba Clientes (base de dados) ================== */
 const CLIF = [
   {id:'todos',    nome:'Todos',           f:() => true},
@@ -780,6 +831,8 @@ $('cliList').onclick = async e => {
 };
 
 draw();
+if (location.hash === '#clientes') setAba('cli');
+addEventListener('hashchange', () => { if (location.hash === '#clientes') setAba('cli'); });
 /* Se o localStorage foi limpo mas a cópia interna (IndexedDB) existe, recupera-a */
 idb('readonly', st => st.get('db')).then(txt => {
   if (!txt) { if (DB.casas.length) save(); return; }
