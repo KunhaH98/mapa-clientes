@@ -83,6 +83,8 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 .flag{background:none;border:0}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-bottom.leaflet-left{bottom:env(safe-area-inset-bottom)}
+#bkBar{position:fixed;z-index:650;left:10px;right:90px;bottom:calc(env(safe-area-inset-bottom) + 18px);background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.25);padding:8px 8px 8px 14px;display:none;align-items:center;gap:8px;font-size:14px;max-width:460px}
+#bkBar span{flex:1}
 #toast{position:fixed;z-index:900;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw}
 #dlg{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.4);display:none;place-items:center;padding:20px}
 #dlg>div{background:#fff;border-radius:16px;padding:20px;max-width:380px;width:100%}
@@ -121,6 +123,7 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
   <div id="sheetBody"></div>
 </aside>
 <div id="toast"></div>
+<div id="bkBar"><span id="bkTxt"></span><button class="btn pri" id="bkGo">Guardar cópia</button><button class="x" id="bkNo" aria-label="Agora não">✕</button></div>
 <div id="dlg"><div><p id="dlgText"></p><div class="btns" style="margin-top:0"><button class="btn" id="dlgNo">Cancelar</button><button class="btn pri" id="dlgYes">Sim</button></div></div></div>
 <input type="file" id="fileIn" hidden>
 
@@ -150,7 +153,13 @@ let DB;
 try { DB = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch(e) { DB = blank(); }
 if (!DB.settings) DB.settings = blank().settings;
 if (!Array.isArray(DB.casas)) DB.casas = [];
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch(e) { toast('Não foi possível guardar neste navegador'); } };
+/* Memória: guarda em dois sítios do telemóvel (localStorage + IndexedDB). Se um se perder, recupera do outro. */
+const idb = (mode, fn) => new Promise((res, rej) => { try { const o = indexedDB.open('mapaClientes', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => { const t = o.result.transaction('kv', mode), r = fn(t.objectStore('kv')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }; o.onerror = () => rej(o.error); } catch(e) { rej(e); } });
+const save = () => {
+  const txt = JSON.stringify(DB);
+  try { localStorage.setItem(KEY, txt); } catch(e) {}
+  idb('readwrite', st => st.put(txt, 'db')).catch(() => {});
+};
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e) {}
 
 const $ = id => document.getElementById(id);
@@ -489,7 +498,7 @@ function menu() {
       <div><b>${cl.filter(c => ['end','soon'].includes(calc(c).ext)).length}</b><span>extras a terminar</span></div>
       <div><b>${DB.casas.length}</b><span>casas marcadas</span></div>
     </div>
-    <p class="muted">Os dados ficam guardados só neste telemóvel/navegador. Faça uma cópia de segurança de vez em quando.</p>
+    <p class="muted">Os dados ficam guardados neste telemóvel, em dois sítios, e não vão para nenhum servidor. ${DB.ultimaCopia ? 'Última cópia de segurança: ' + fmtD(new Date(DB.ultimaCopia)) + '.' : 'Ainda sem cópia de segurança.'} A app lembra-o de fazer uma cópia todas as semanas. No iPhone, use a app a partir do ícone no ecrã principal para o Safari não apagar os dados.</p>
     <h3>Excel</h3>
     <div class="btns" style="margin-top:8px">
       <button class="btn" id="m_impX">Importar Excel de clientes</button>
@@ -524,7 +533,7 @@ function menu() {
     Object.assign(s, {contrato:n('s_c', 20) || 20, calcInicio:$('s_ci').value === '1', avisoRen:n('s_ar', 60), avisoExt:n('s_ae', 30), ops:ops.filter(o => o.nome.trim())});
     save(); for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); toast('Definições guardadas');
   };
-  $('m_bk').onclick = () => baixar(new Blob([JSON.stringify(DB, null, 1)], {type:'application/json'}), `mapa-clientes-${isoD(today())}.json`);
+  $('m_bk').onclick = copiaSeguranca;
   $('m_rs').onclick = () => escolher('.json,application/json', async f => {
     try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.casas)) throw 0; if (!await pergunta(`Substituir os dados atuais por esta cópia (${d.casas.length} casas)?`, 'Substituir')) return; DB = d; save(); for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); menu(); toast('Cópia restaurada'); }
     catch(e) { toast('Ficheiro de cópia inválido'); }
@@ -587,6 +596,29 @@ function exportarExcel() {
 }
 
 draw();
+/* Se o localStorage foi limpo mas a cópia interna (IndexedDB) existe, recupera-a */
+idb('readonly', st => st.get('db')).then(txt => {
+  if (!txt) { if (DB.casas.length) save(); return; }
+  const d = JSON.parse(txt);
+  if (Array.isArray(d.casas) && d.casas.length > DB.casas.length) { DB = d; try { localStorage.setItem(KEY, txt); } catch(e) {} for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); toast(`Dados recuperados (${d.casas.length} casas)`); }
+  avisoCopia();
+}).catch(() => avisoCopia());
+function avisoCopia() {
+  if (!DB.casas.length) return;
+  const dias = DB.ultimaCopia ? Math.floor((Date.now() - Date.parse(DB.ultimaCopia)) / 864e5) : 999;
+  if (dias < 7) return;
+  const b = $('bkBar'); b.style.display = 'flex';
+  $('bkTxt').textContent = DB.ultimaCopia ? `Última cópia de segurança há ${dias} dias` : 'Ainda não fez nenhuma cópia de segurança';
+}
+$('bkGo').onclick = () => copiaSeguranca();
+$('bkNo').onclick = () => $('bkBar').style.display = 'none';
+async function copiaSeguranca() {
+  const nome = `mapa-clientes-${isoD(today())}.json`, blob = new Blob([JSON.stringify(DB, null, 1)], {type:'application/json'});
+  let ok = false;
+  try { const f = new File([blob], nome, {type:'application/json'}); if (navigator.canShare && navigator.canShare({files:[f]})) { await navigator.share({files:[f], title:'Cópia mapa de clientes'}); ok = true; } } catch(e) { if (e && e.name === 'AbortError') return; }
+  if (!ok) baixar(blob, nome);
+  DB.ultimaCopia = new Date().toISOString(); save(); $('bkBar').style.display = 'none'; toast('Cópia criada. Guarde-a no iCloud, Drive ou e-mail.');
+}
 if (!DB.casas.length && !localStorage.getItem(KEY + '.visto')) { try { localStorage.setItem(KEY + '.visto', '1'); } catch(e) {} menu(); }
 }
 </script>
