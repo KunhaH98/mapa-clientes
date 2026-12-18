@@ -108,6 +108,8 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 .cli .mapb{height:40px;border:0;border-radius:20px;padding:0 14px;font-weight:800;font-size:14px;background:var(--soft);white-space:nowrap}
 .cli .mapb.put{background:var(--bad);color:#fff}
 @media(min-width:900px){#cliList,#cliHead{width:100%;max-width:900px;margin:0 auto}}
+.porta{background:#fff;border:1.5px solid #333;border-radius:6px;padding:0 5px;font:800 12px/18px Figtree,system-ui,sans-serif;box-shadow:none;color:#111}.porta::before{display:none}
+#map:not(.perto) .porta{display:none}
 #toast{position:fixed;z-index:900;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw}
 #dlg{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.4);display:none;place-items:center;padding:20px}
 #dlg>div{background:#fff;border-radius:16px;padding:20px;max-width:380px;width:100%}
@@ -279,6 +281,8 @@ let camada = 'mapa';
 try { const c = localStorage.getItem(KEY + '.camada'); if (camadas[c]) camada = c; } catch(e) {}
 camadas[camada].addTo(map);
 $('layerBtn').onclick = () => { map.removeLayer(camadas[camada]); camada = ORDEM[(ORDEM.indexOf(camada) + 1) % ORDEM.length]; camadas[camada].addTo(map); try { localStorage.setItem(KEY + '.camada', camada); } catch(e) {} toast(NOMES[camada] + (map.getZoom() < 18 ? ' · aproxime para ver os números das portas' : '')); };
+const perto = () => map.getContainer().classList.toggle('perto', map.getZoom() >= 17);
+map.on('zoomend', perto); perto();
 map.on('moveend', () => { const c = map.getCenter(); DB.view = {lat:c.lat, lng:c.lng, z:map.getZoom()}; save.quiet = true; save(); save.quiet = false; });
 
 function flagIcon(c) {
@@ -310,6 +314,10 @@ function draw() {
       markers.set(c.id, m);
     } else { m.setLatLng([c.lat, c.lng]); m.setIcon(flagIcon(c)); }
     m.options.title = c.nome || c.morada || 'Casa';
+    /* Número da porta (tirado da morada) por baixo da bandeira, quando o mapa está bem aproximado */
+    const num = (/,\s*(\d+[A-Za-z]?)\b/.exec(c.morada || '') || /\b(\d+[A-Za-z]?)\s*$/.exec(c.morada || '') || [])[1] || '';
+    if (num) { if (m.getTooltip()) m.setTooltipContent(num); else m.bindTooltip(num, {permanent:true, direction:'bottom', offset:[0, 2], className:'porta'}); }
+    else if (m.getTooltip()) m.unbindTooltip();
     if (m.dragging) (c.id === editId ? m.dragging.enable() : m.dragging.disable());
   }
   chips();
@@ -577,6 +585,7 @@ function menu() {
     <h3>Operadoras e cores das bandeiras</h3>
     <div id="opList"></div>
     <div class="btns"><button class="btn" id="m_addOp">+ Operadora</button><button class="btn pri" id="m_saveS">Guardar definições</button></div>
+    <p class="muted">Versão da app: 18/12 · 21h40</p>
     <h3>Legenda</h3>
     <p class="muted">A cor da bandeira é a operadora. A bolinha no canto é o estado: <span style="color:#0a5cff">●</span> por visitar, <span style="color:#7b4dff">●</span> voltar, <span style="color:#00a05a">●</span> cliente, <span style="color:#8a929c">●</span> sem interesse, <b style="color:#e67700">!</b> renovação ou extras a chegar, <b style="color:#d62828">!</b> já pode renovar. Toque longo no mapa também cria uma casa.</p>
   `, 'menu');
