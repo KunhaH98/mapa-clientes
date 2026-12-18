@@ -280,7 +280,10 @@ let filtro = 'todas', aba = 'mapa', cliFiltro = 'todos';
 let opsOff = new Set();
 try { const v = JSON.parse(localStorage.getItem(KEY + '.ui')); if (v) { filtro = v.filtro || 'todas'; opsOff = new Set(v.opsOff || []); } } catch(e) {}
 const saveUI = () => { try { localStorage.setItem(KEY + '.ui', JSON.stringify({filtro, opsOff:[...opsOff]})); } catch(e) {} };
-const visiveis = () => { const F = FILTROS.find(x => x.id === filtro) || FILTROS[0]; return DB.casas.filter(c => F.f(c) && !opsOff.has(c.operadora)); };
+/* Privacidade: se os dados deste aparelho pertencem a uma conta, só se mostram com essa conta iniciada */
+let aguardaSessao = !!DB.dono;
+const podeVer = () => !aguardaSessao;
+const visiveis = () => { if (!podeVer()) return []; const F = FILTROS.find(x => x.id === filtro) || FILTROS[0]; return DB.casas.filter(c => F.f(c) && !opsOff.has(c.operadora)); };
 
 /* ================== Mapa ================== */
 if (!window.L) { $('boot').textContent = 'Sem ligação à internet: não foi possível carregar o mapa.'; throw new Error('Leaflet'); }
@@ -355,7 +358,7 @@ function draw() {
 }
 
 function chips() {
-  const base = DB.casas.filter(c => !opsOff.has(c.operadora));
+  const base = (podeVer() ? DB.casas : []).filter(c => !opsOff.has(c.operadora));
   $('chips').innerHTML = FILTROS.map(F => `<button class="chip ${F.id === filtro ? 'on' : ''}" data-f="${F.id}">${esc(F.nome)} <b>${base.filter(F.f).length}</b></button>`).join('');
   $('ops').innerHTML = DB.settings.ops.map(o => `<button class="chip ${opsOff.has(o.id) ? 'off' : ''}" data-o="${esc(o.id)}" aria-pressed="${!opsOff.has(o.id)}"><span class="dot" style="background:${esc(o.cor)}"></span>${esc(o.nome)}</button>`).join('');
 }
@@ -508,7 +511,7 @@ async function procurar(web) {
   const q = $('q').value.trim(), box = $('results');
   if (q.length < 2) { box.style.display = 'none'; return; }
   const n = q.toLowerCase();
-  const loc = DB.casas.filter(c => [c.nome, c.morada, c.nif, c.telefone].some(v => String(v || '').toLowerCase().includes(n))).slice(0, 8);
+  const loc = (podeVer() ? DB.casas : []).filter(c => [c.nome, c.morada, c.nif, c.telefone].some(v => String(v || '').toLowerCase().includes(n))).slice(0, 8);
   let html = loc.map(c => `<button data-id="${esc(c.id)}"><b>${esc(c.nome || c.morada || 'Casa')}</b><br><span class="muted">${esc(c.nome ? c.morada : est(c.estado).nome)}</span></button>`).join('');
   html += `<button data-web="1">Procurar morada “${esc(q)}” no mapa…</button>`;
   box.innerHTML = html; box.style.display = 'block';
@@ -554,7 +557,7 @@ function lista() {
   const vis = visiveis().slice();
   const key = c => { const r = c.estado === 'cliente' ? calc(c) : {}; return r.dRen ?? 1e6; };
   vis.sort((a, b) => key(a) - key(b) || String(a.nome || a.morada).localeCompare(String(b.nome || b.morada)));
-  const semPos = DB.casas.filter(c => c.lat == null);
+  const semPos = podeVer() ? DB.casas.filter(c => c.lat == null) : [];
   const F = FILTROS.find(x => x.id === filtro);
   sheet(`${F.nome} (${vis.length})`, `
     <div class="btns" style="margin:0 0 10px"><button class="btn pri" id="b_novoCli">+ Cliente</button><button class="btn" id="b_tab">Ver como tabela (Excel)</button></div>
@@ -642,7 +645,7 @@ function menu() {
     <h3>Operadoras e cores das bandeiras</h3>
     <div id="opList"></div>
     <div class="btns"><button class="btn" id="m_addOp">+ Operadora</button><button class="btn pri" id="m_saveS">Guardar definições</button></div>
-    <p class="muted">Versão da app: 18/12 · 22h15</p>
+    <p class="muted">Versão da app: 18/12 · 22h20</p>
     <h3>Legenda</h3>
     <p class="muted">A cor da bandeira é a operadora. A bolinha no canto é o estado: <span style="color:#0a5cff">●</span> por visitar, <span style="color:#7b4dff">●</span> voltar, <span style="color:#00a05a">●</span> cliente, <span style="color:#8a929c">●</span> sem interesse, <b style="color:#e67700">!</b> renovação ou extras a chegar, <b style="color:#d62828">!</b> já pode renovar. Toque longo no mapa também cria uma casa.</p>
   `, 'menu');
@@ -748,9 +751,10 @@ async function sincronizar() {
     syncEstado = 'A sincronizar…'; pintaSync();
     const {data:row, error:e1} = await sb.from('dados').select('data').eq('user_id', sessao.user.id).maybeSingle();
     if (e1) throw e1;
+    if (DB.dono && DB.dono !== sessao.user.id) { const v = DB.view; DB = blank(); DB.view = v; } /* outra conta neste aparelho: não misturar */
     const antes = JSON.stringify(DB.casas) + JSON.stringify(DB.settings);
     const novo = juntar(DB, row && row.data);
-    DB = novo; save.quiet = true; save(); save.quiet = false;
+    DB = novo; DB.dono = sessao.user.id; aguardaSessao = false; save.quiet = true; save(); save.quiet = false;
     const {view, ...envio} = DB; envio.casas = envio.casas.filter(c => !c._novo);
     const {error:e2} = await sb.from('dados').upsert({user_id:sessao.user.id, data:envio, updated_at:new Date().toISOString()});
     if (e2) throw e2;
@@ -758,6 +762,11 @@ async function sincronizar() {
     syncEstado = 'Sincronizado às ' + new Date().toLocaleTimeString('pt-PT', {hour:'2-digit', minute:'2-digit'});
   } catch(e) { syncEstado = navigator.onLine === false ? 'Sem internet. Sincroniza quando voltar a ligação.' : 'Erro ao sincronizar: ' + (e.message || e); }
   pintaSync();
+}
+function limparLocal() {
+  const v = DB.view; DB = blank(); DB.view = v; aguardaSessao = false;
+  save.quiet = true; save(); save.quiet = false;
+  for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw();
 }
 function pintaSync() { const el = $('syncEst'); if (el) el.textContent = syncEstado; }
 function syncBox() {
@@ -768,12 +777,14 @@ function syncBox() {
       <div class="btns" style="margin-top:8px"><button class="btn pri" id="s_now">Sincronizar agora</button><button class="btn" id="s_out">Sair</button></div>`;
     pintaSync();
     $('s_now').onclick = sincronizar;
-    $('s_out').onclick = async () => { if (await pergunta('Sair da conta? Os dados ficam neste aparelho, mas deixam de sincronizar.', 'Sair')) { await sb.auth.signOut(); sessao = null; syncBox(); } };
+    $('s_out').onclick = async () => { if (await pergunta('Sair da conta? Os clientes deixam de aparecer neste aparelho até voltar a entrar (continuam guardados na conta).', 'Sair')) { await sb.auth.signOut(); sessao = null; limparLocal(); syncBox(); } };
   } else {
     box.innerHTML = `<p class="muted" style="margin:6px 0">Entre com a mesma conta no PC e no telemóvel para verem os mesmos clientes.</p>
       <form id="loginF"><label for="l_mail">E-mail</label><input id="l_mail" type="email" autocomplete="username" required>
       <label for="l_pass">Palavra-passe</label><input id="l_pass" type="password" autocomplete="current-password" minlength="6" required>
-      <div class="btns"><button class="btn pri" type="submit">Entrar</button><button class="btn" type="button" id="l_new">Criar conta</button></div></form><p id="syncEst" class="muted"></p>`;
+      <div class="btns"><button class="btn pri" type="submit">Entrar</button><button class="btn" type="button" id="l_new">Criar conta</button></div></form><p id="syncEst" class="muted"></p>
+      ${DB.casas.length ? `<p class="muted">Há ${DB.casas.length} ${DB.casas.length === 1 ? 'casa guardada' : 'casas guardadas'} só neste aparelho. Ao entrar na conta, juntam-se aos seus clientes. <button class="lk" id="l_wipe" type="button" style="background:none;border:0;color:var(--bad);text-decoration:underline;padding:0;font-size:14px">Apagar deste aparelho</button></p>` : ''}`;
+    if ($('l_wipe')) $('l_wipe').onclick = async () => { if (await pergunta('Apagar as casas guardadas neste aparelho? O que já estiver na sua conta não é apagado.', 'Apagar')) { limparLocal(); syncBox(); menu(); toast('Apagado deste aparelho'); } };
     const go = async criar => {
       const email = $('l_mail').value.trim(), password = $('l_pass').value;
       if (!email || password.length < 6) { syncEstado = 'Escreva o e-mail e uma palavra-passe com pelo menos 6 caracteres.'; return pintaSync(); }
@@ -798,7 +809,7 @@ function iniciarSupa() {
 if (!(SUPA_URL && SUPA_KEY && window.supabase)) return;
 {
   sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, {auth:{persistSession:true, autoRefreshToken:true, storageKey:'mapaClientes.auth'}});
-  sb.auth.getSession().then(({data}) => { sessao = data.session; if (sessao) { sincronizar(); ouvir(); } if ($('sheet').dataset.view === 'menu') syncBox(); });
+  sb.auth.getSession().then(({data}) => { sessao = data.session; if (sessao) { sincronizar(); ouvir(); } else if (DB.dono) { limparLocal(); toast('Entre na sua conta para ver os clientes'); } if ($('sheet').dataset.view === 'menu') syncBox(); });
   let canal = null;
   const ouvir = () => {
     if (canal) { sb.removeChannel(canal); canal = null; }
@@ -975,7 +986,7 @@ $('cliAdd').onclick = () => novaCasa(null);
 $('cliQ').oninput = () => renderCli();
 $('cliF').onclick = e => { const b = e.target.closest('[data-cf]'); if (b) { cliFiltro = b.dataset.cf; renderCli(); } };
 function renderCli() {
-  const todos = DB.casas.filter(c => eCliente(c) && !c._novo);
+  const todos = podeVer() ? DB.casas.filter(c => eCliente(c) && !c._novo) : [];
   const q = $('cliQ').value.trim().toLowerCase();
   const F = CLIF.find(x => x.id === cliFiltro) || CLIF[0];
   let vis = todos.filter(F.f).filter(c => !q || [c.nome, c.nif, c.morada, c.telefone].some(v => String(v || '').toLowerCase().includes(q)));
