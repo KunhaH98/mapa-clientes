@@ -35,7 +35,7 @@ button{cursor:pointer}
 .chip .dot{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.25)}
 .chip.off{opacity:.45}
 #ops{top:calc(env(safe-area-inset-top) + 106px)}
-#fabs{position:fixed;z-index:500;right:12px;bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+#fabs{position:fixed;z-index:500;right:12px;bottom:calc(env(safe-area-inset-bottom) + 76px);display:flex;flex-direction:column;gap:10px;align-items:flex-end}
 #add{height:56px;border:0;border-radius:28px;padding:0 22px;background:var(--bad);color:#fff;font-weight:800;font-size:17px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #add.on{background:var(--ink)}
 #hint{position:fixed;z-index:500;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 150px);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw;text-align:center}
@@ -82,10 +82,31 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 .oprow input[type=color]{padding:2px;height:44px}
 .flag{background:none;border:0}
 .leaflet-control-attribution{font-size:10px}
-.leaflet-bottom.leaflet-left{bottom:env(safe-area-inset-bottom)}
-#bkBar{position:fixed;z-index:650;left:10px;right:90px;bottom:calc(env(safe-area-inset-bottom) + 18px);background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.25);padding:8px 8px 8px 14px;display:none;align-items:center;gap:8px;font-size:14px;max-width:460px}
+.leaflet-bottom{bottom:calc(58px + env(safe-area-inset-bottom))}
+#bkBar{position:fixed;z-index:660;left:10px;right:90px;bottom:calc(env(safe-area-inset-bottom) + 76px);background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.25);padding:8px 8px 8px 14px;display:none;align-items:center;gap:8px;font-size:14px;max-width:460px}
 #bkBar span{flex:1}
-#toast{position:fixed;z-index:900;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw}
+#tabs{position:fixed;z-index:690;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#tabs button{flex:1;height:58px;border:0;background:none;font-weight:800;font-size:15px;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#tabs button svg{width:22px;height:22px}
+#tabs button.on{color:var(--ink)}
+#cliView{position:fixed;z-index:650;inset:0;bottom:calc(58px + env(safe-area-inset-bottom));background:#fff;display:none;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#cliView.open{display:flex}
+#cliHead{padding:14px 16px 8px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+#cliHead h1{margin:0;font-size:28px;font-weight:800;line-height:1.05;display:flex;align-items:center;gap:10px}
+#cliHead h1 span{flex:1}
+#cliQ{border-radius:22px;background:var(--soft);border:0;padding:0 16px}
+#cliF{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}#cliF::-webkit-scrollbar{display:none}
+#cliF .chip{box-shadow:none;background:var(--soft)}#cliF .chip.on{background:var(--ink)}
+#cliList{flex:1;overflow:auto;padding:4px 16px 20px;-webkit-overflow-scrolling:touch}
+.cli{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;border-bottom:1px solid var(--line);padding:12px 0}
+.cli .info{cursor:pointer}
+.cli .info b{display:block;font-size:17px}
+.cli .info span{font-size:14px;color:var(--mute)}
+.cli .tags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.cli .mapb{height:40px;border:0;border-radius:20px;padding:0 14px;font-weight:800;font-size:14px;background:var(--soft);white-space:nowrap}
+.cli .mapb.put{background:var(--bad);color:#fff}
+@media(min-width:900px){#cliList,#cliHead{width:100%;max-width:900px;margin:0 auto}}
+#toast{position:fixed;z-index:900;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw}
 #dlg{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.4);display:none;place-items:center;padding:20px}
 #dlg>div{background:#fff;border-radius:16px;padding:20px;max-width:380px;width:100%}
 #dlg p{margin:0 0 14px}
@@ -122,6 +143,18 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
   <div id="sheetHead"><h2 id="sheetTitle"></h2><button class="x" id="sheetClose" aria-label="Fechar">✕</button></div>
   <div id="sheetBody"></div>
 </aside>
+<section id="cliView" aria-label="Clientes">
+  <div id="cliHead">
+    <h1><span>Clientes <b id="cliN" style="color:var(--mute);font-size:20px"></b></span><button class="btn pri" id="cliAdd">+ Novo cliente</button></h1>
+    <input id="cliQ" type="search" placeholder="Procurar por nome, NIF, rua ou telefone" autocomplete="off">
+    <div id="cliF" role="toolbar" aria-label="Filtrar clientes"></div>
+  </div>
+  <div id="cliList"></div>
+</section>
+<nav id="tabs">
+  <button id="tabMapa" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Mapa</button>
+  <button id="tabCli"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg>Clientes</button>
+</nav>
 <div id="toast"></div>
 <div id="bkBar"><span id="bkTxt"></span><button class="btn pri" id="bkGo">Guardar cópia</button><button class="x" id="bkNo" aria-label="Agora não">✕</button></div>
 <div id="dlg"><div><p id="dlgText"></p><div class="btns" style="margin-top:0"><button class="btn" id="dlgNo">Cancelar</button><button class="btn pri" id="dlgYes">Sim</button></div></div></div>
@@ -207,7 +240,7 @@ const FILTROS = [
   {id:'extras', nome:'Extras a terminar',f:c => c.estado === 'cliente' && ['end','soon'].includes(calc(c).ext)},
   {id:'nao',    nome:'Sem interesse',    f:c => c.estado === 'nao'}
 ];
-let filtro = 'todas';
+let filtro = 'todas', aba = 'mapa', cliFiltro = 'todos';
 let opsOff = new Set();
 try { const v = JSON.parse(localStorage.getItem(KEY + '.ui')); if (v) { filtro = v.filtro || 'todas'; opsOff = new Set(v.opsOff || []); } } catch(e) {}
 const saveUI = () => { try { localStorage.setItem(KEY + '.ui', JSON.stringify({filtro, opsOff:[...opsOff]})); } catch(e) {} };
@@ -266,6 +299,7 @@ function draw() {
     if (m.dragging) (c.id === editId ? m.dragging.enable() : m.dragging.disable());
   }
   chips();
+  if (aba === 'cli') renderCli();
 }
 
 function chips() {
@@ -378,8 +412,8 @@ function abrirCasa(id) {
     save(); editId = null; draw(); fechar(); toast('Guardado');
   };
   if ($('b_del')) $('b_del').onclick = async () => { if (await pergunta(`Apagar ${c.nome || c.morada || 'esta casa'}?`, 'Apagar')) { DB.casas = DB.casas.filter(x => x.id !== c.id); save(); editId = null; draw(); fechar(); toast('Apagado'); } };
-  if ($('b_put')) $('b_put').onclick = () => { Object.assign(c, lerForm()); save(); colocarId = c.id; editId = null; $('sheet').classList.remove('open'); setAdd(true); $('hint').textContent = 'Toque no mapa onde fica a casa de ' + (c.nome || 'este cliente'); };
-  if ($('b_geo')) $('b_geo').onclick = async () => { Object.assign(c, lerForm()); save(); const ok = await geocodificar(c); if (ok) { draw(); abrirCasa(c.id); } else toast('Morada não encontrada. Use "Pôr no mapa".'); };
+  if ($('b_put')) $('b_put').onclick = () => { Object.assign(c, lerForm()); delete c._novo; save(); setAba('mapa'); colocarId = c.id; editId = null; $('sheet').classList.remove('open'); setAdd(true); $('hint').textContent = 'Toque no mapa onde fica a casa de ' + (c.nome || 'este cliente'); };
+  if ($('b_geo')) $('b_geo').onclick = async () => { Object.assign(c, lerForm()); delete c._novo; save(); const ok = await geocodificar(c); if (ok) { draw(); abrirCasa(c.id); } else toast('Morada não encontrada. Use "Pôr no mapa".'); };
 }
 
 /* ================== Pesquisa ================== */
@@ -477,11 +511,11 @@ async function geoTodos() {
   const pend = DB.casas.filter(c => c.lat == null && c.morada);
   let ok = 0, i = 0;
   for (const c of pend) {
-    i++; const b = $('b_geoAll'); if (b) b.textContent = `A localizar ${i} de ${pend.length}…`;
+    i++; for (const b of [$('b_geoAll'), $('cliGeo')]) if (b) b.textContent = `A localizar ${i} de ${pend.length}…`;
     if (await geocodificar(c)) ok++;
     await new Promise(r => setTimeout(r, 1100));
   }
-  draw(); lista();
+  draw(); if (aba !== 'cli') lista();
   toast(`${ok} de ${pend.length} localizados. Os restantes: abra e use “Pôr no mapa”.`);
 }
 
@@ -594,6 +628,61 @@ function exportarExcel() {
   const out = XLSX.write(wb, {bookType:'xlsx', type:'array'});
   baixar(new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), `clientes-mapa-${isoD(today())}.xlsx`);
 }
+
+/* ================== Aba Clientes (base de dados) ================== */
+const CLIF = [
+  {id:'todos',    nome:'Todos',           f:() => true},
+  {id:'renovar',  nome:'Renovações',      f:c => ['now','soon'].includes(calc(c).ren)},
+  {id:'extras',   nome:'Extras a terminar', f:c => ['end','soon'].includes(calc(c).ext)},
+  {id:'semmapa',  nome:'Sem posição no mapa', f:c => c.lat == null},
+  {id:'nomapa',   nome:'No mapa',         f:c => c.lat != null}
+];
+const eCliente = c => c.estado === 'cliente' || !!c.nome;
+function setAba(a) {
+  aba = a; $('tabMapa').classList.toggle('on', a === 'mapa'); $('tabCli').classList.toggle('on', a === 'cli');
+  $('cliView').classList.toggle('open', a === 'cli');
+  if (a === 'cli') { if (!editId) fechar(); renderCli(); } else setTimeout(() => map.invalidateSize(), 50);
+}
+$('tabMapa').onclick = () => setAba('mapa');
+$('tabCli').onclick = () => setAba('cli');
+$('cliAdd').onclick = () => novaCasa(null);
+$('cliQ').oninput = () => renderCli();
+$('cliF').onclick = e => { const b = e.target.closest('[data-cf]'); if (b) { cliFiltro = b.dataset.cf; renderCli(); } };
+function renderCli() {
+  const todos = DB.casas.filter(c => eCliente(c) && !c._novo);
+  const q = $('cliQ').value.trim().toLowerCase();
+  const F = CLIF.find(x => x.id === cliFiltro) || CLIF[0];
+  let vis = todos.filter(F.f).filter(c => !q || [c.nome, c.nif, c.morada, c.telefone].some(v => String(v || '').toLowerCase().includes(q)));
+  const k = c => calc(c).dRen ?? 1e6;
+  vis.sort((a, b) => k(a) - k(b) || String(a.nome).localeCompare(String(b.nome)));
+  $('cliN').textContent = todos.length;
+  $('cliF').innerHTML = CLIF.map(x => `<button class="chip ${x.id === cliFiltro ? 'on' : ''}" data-cf="${x.id}">${x.nome} <b>${todos.filter(x.f).length}</b></button>`).join('');
+  const semPos = todos.filter(c => c.lat == null && c.morada).length;
+  $('cliList').innerHTML = (semPos && cliFiltro !== 'nomapa' ? `<div class="status st-soon"><strong>${semPos === 1 ? '1 cliente ainda não está' : semPos + ' clientes ainda não estão'} no mapa</strong>Posso colocá-los automaticamente pela morada.<div class="btns" style="margin-top:8px"><button class="btn pri" id="cliGeo">Pôr todos no mapa</button></div></div>` : '') +
+    (vis.length ? vis.map(c => {
+      const r = calc(c), o = op(c.operadora);
+      const tags = [
+        `<span class="tag"><span style="color:${esc(o.cor)}">●</span> ${esc(o.nome)}</span>`,
+        r.ren ? `<span class="tag ${r.ren}">${r.ren === 'now' ? 'Pode renovar' : r.ren === 'soon' ? 'Renova em ' + r.dRen + ' dias' : 'Renova a ' + fmtD(r.renova)}</span>` : '',
+        r.ext === 'end' || r.ext === 'soon' ? `<span class="tag soon">${extTxt(r)}</span>` : ''
+      ].join('');
+      return `<div class="cli"><div class="info" data-open="${esc(c.id)}"><b>${esc(c.nome || 'Sem nome')}</b><span>${esc([c.nif && 'NIF ' + c.nif, c.morada].filter(Boolean).join(' · '))}</span></div>
+        ${c.lat != null ? `<button class="mapb" data-ver="${esc(c.id)}">Ver no mapa</button>` : `<button class="mapb put" data-put="${esc(c.id)}">Pôr no mapa</button>`}
+        <div class="tags">${tags}</div></div>`;
+    }).join('') : `<p class="muted" style="margin-top:20px">${todos.length ? 'Nenhum cliente com este filtro.' : 'Ainda não há clientes. Toque em “+ Novo cliente” para adicionar o primeiro, ou importe o Excel no menu do mapa (☰).'}</p>`);
+  if ($('cliGeo')) $('cliGeo').onclick = async () => { $('cliGeo').disabled = true; await geoTodos(); renderCli(); };
+}
+$('cliList').onclick = async e => {
+  const t = e.target.closest('[data-open],[data-ver],[data-put]'); if (!t) return;
+  if (t.dataset.open) abrirCasa(t.dataset.open);
+  else if (t.dataset.ver) { const c = DB.casas.find(x => x.id === t.dataset.ver); setAba('mapa'); if (c) { map.setView([c.lat, c.lng], 18); toast(c.nome || 'Cliente'); } }
+  else if (t.dataset.put) {
+    const c = DB.casas.find(x => x.id === t.dataset.put); if (!c) return;
+    t.textContent = 'A procurar…';
+    if (await geocodificar(c)) { draw(); setAba('mapa'); map.setView([c.lat, c.lng], 18); toast('Colocado pela morada. Se não estiver certo, toque na bandeira e arraste-a.'); }
+    else { setAba('mapa'); colocarId = c.id; setAdd(true); $('hint').textContent = 'Morada não encontrada. Toque no mapa onde fica a casa de ' + (c.nome || 'este cliente'); }
+  }
+};
 
 draw();
 /* Se o localStorage foi limpo mas a cópia interna (IndexedDB) existe, recupera-a */
