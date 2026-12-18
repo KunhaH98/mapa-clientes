@@ -112,6 +112,23 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 #map:not(.perto) .porta{display:none}
 .info .leaflet-popup-content{margin:10px 12px;font:15px/1.35 Figtree,system-ui,sans-serif}
 .nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}.nav b{width:100%;font-size:13px;color:var(--mute)}
+#lock{position:fixed;inset:0;z-index:3000;background:#111418;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}
+#lock.on{display:flex}
+#lock h2{margin:0;font-size:24px;font-weight:800}
+#lock .dots{display:flex;gap:14px;height:20px}
+#lock .dots i{width:16px;height:16px;border-radius:50%;border:2px solid #fff}
+#lock .dots i.f{background:#fff}
+#lock .pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}
+#lock .pad button{height:72px;border-radius:36px;border:0;background:#2a2f36;color:#fff;font-size:26px;font-weight:600}
+#lock .pad button.t{background:none;font-size:15px}
+#lock p{margin:0;min-height:22px;color:#ffb4b4;text-align:center}
+#lock .lk{background:none;border:0;color:#9fb3c8;font-size:15px;text-decoration:underline}
+#lock form{display:grid;gap:8px;width:min(320px,90vw)}#lock form input{background:#fff;color:#111}
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin-top:8px}
+.fotos button{aspect-ratio:1;border:0;border-radius:10px;padding:0;overflow:hidden;background:var(--soft) center/cover no-repeat}
+.fotos .add{border:2px dashed var(--line);background:#fff;font-weight:800;color:var(--mute);font-size:14px}
+#foto{position:fixed;inset:0;z-index:960;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+#foto img{max-width:100%;max-height:80vh;border-radius:8px}
 #toast{position:fixed;z-index:900;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw}
 #dlg{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.4);display:none;place-items:center;padding:20px}
 #dlg>div{background:#fff;border-radius:16px;padding:20px;max-width:380px;width:100%}
@@ -165,6 +182,15 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
   <button id="tabCli"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg>Clientes</button>
 </nav>
 <div id="toast"></div>
+<div id="foto"><img alt="Fotografia da casa"><div class="btns" style="margin:0"><button class="btn" id="fotoX">Fechar</button><button class="btn del" style="background:#fff" id="fotoDel">Apagar foto</button></div></div>
+<div id="lock" role="dialog" aria-label="App bloqueada">
+  <h2 id="lockT">Introduza o PIN</h2>
+  <div class="dots" id="lockD"></div>
+  <p id="lockE"></p>
+  <div class="pad" id="lockP"></div>
+  <div id="lockX"></div>
+</div>
+<input type="file" id="fotoIn" accept="image/*" hidden>
 <div id="bkBar"><span id="bkTxt"></span><button class="btn pri" id="bkGo">Guardar cópia</button><button class="x" id="bkNo" aria-label="Agora não">✕</button></div>
 <div id="dlg"><div><p id="dlgText"></p><div class="btns" style="margin-top:0"><button class="btn" id="dlgNo">Cancelar</button><button class="btn pri" id="dlgYes">Sim</button></div></div></div>
 <input type="file" id="fileIn" hidden>
@@ -435,6 +461,8 @@ function abrirCasa(id) {
       <div id="extBox"></div>
     </div>
     <label for="f_notas">Notas</label><textarea id="f_notas">${esc(c.notas)}</textarea>
+    <h3>Fotografias da casa</h3>
+    <div id="fotosBox"></div>
     <div class="btns">
       <button class="btn pri" type="submit">Guardar</button>
       ${c.lat != null ? `<span class="nav"><b>Ir até lá:</b><a class="btn" style="background:#33ccff;color:#06283d" href="https://waze.com/ul?ll=${c.lat},${c.lng}&navigate=yes" target="_blank" rel="noopener">Waze</a><a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}&travelmode=driving" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="https://maps.apple.com/?daddr=${c.lat},${c.lng}&dirflg=d" target="_blank" rel="noopener">Mapas do iPhone</a></span>` : `<button class="btn" type="button" id="b_geo">Procurar morada</button><button class="btn" type="button" id="b_put">Pôr no mapa</button>`}
@@ -460,6 +488,7 @@ function abrirCasa(id) {
     $('extBox').innerHTML = r.fimExt ? `<div class="status st-${r.ext === 'end' ? 'now' : r.ext}"><strong>${extTxt(r)}</strong>Extras acabam a ${fmtD(r.fimExt)} · ${diasTxt(r.dExt)}</div>` : '';
   }
   $('ficha').oninput = upd; upd();
+  fotosUI(c);
   $('ficha').onsubmit = e => {
     e.preventDefault();
     Object.assign(c, lerForm()); delete c._novo; c.atualizado = new Date().toISOString();
@@ -589,6 +618,8 @@ function menu() {
     <p class="muted">Os dados ficam guardados neste telemóvel, em dois sítios, e não vão para nenhum servidor. ${DB.ultimaCopia ? 'Última cópia de segurança: ' + fmtD(new Date(DB.ultimaCopia)) + '.' : 'Ainda sem cópia de segurança.'} A app lembra-o de fazer uma cópia todas as semanas. No iPhone, use a app a partir do ícone no ecrã principal para o Safari não apagar os dados.</p>
     <h3>Sincronização entre aparelhos</h3>
     <div id="syncBox"></div>
+    <h3>Proteção com PIN</h3>
+    <div id="pinBox"></div>
     <h3>Notificações</h3>
     <div id="pushBox"></div>
     <h3>Excel</h3>
@@ -611,7 +642,7 @@ function menu() {
     <h3>Operadoras e cores das bandeiras</h3>
     <div id="opList"></div>
     <div class="btns"><button class="btn" id="m_addOp">+ Operadora</button><button class="btn pri" id="m_saveS">Guardar definições</button></div>
-    <p class="muted">Versão da app: 18/12 · 22h05</p>
+    <p class="muted">Versão da app: 18/12 · 22h15</p>
     <h3>Legenda</h3>
     <p class="muted">A cor da bandeira é a operadora. A bolinha no canto é o estado: <span style="color:#0a5cff">●</span> por visitar, <span style="color:#7b4dff">●</span> voltar, <span style="color:#00a05a">●</span> cliente, <span style="color:#8a929c">●</span> sem interesse, <b style="color:#e67700">!</b> renovação ou extras a chegar, <b style="color:#d62828">!</b> já pode renovar. Toque longo no mapa também cria uma casa.</p>
   `, 'menu');
@@ -632,7 +663,7 @@ function menu() {
     catch(e) { toast('Ficheiro de cópia inválido'); }
   });
   $('m_impX').onclick = () => escolher('.xlsx,.xls,.csv', importarExcel);
-  syncBox(); pushBox();
+  syncBox(); pushBox(); pinMenu();
   $('m_expX').onclick = exportarExcel;
 }
 $('menuBtn').onclick = () => $('sheet').dataset.view === 'menu' ? fechar() : menu();
@@ -820,6 +851,109 @@ async function pushBox() {
     est(error ? 'Erro: ' + error.message : (data && data.enviadas ? 'Enviada. Deve chegar em segundos.' : 'O servidor não encontrou este aparelho. Desative e volte a ativar.'));
   };
 }
+
+/* ================== Fotografias (Supabase Storage, pasta privada de cada conta) ================== */
+const urlFoto = new Map();
+async function comprimir(file) {
+  const img = new Image(), u = URL.createObjectURL(file);
+  img.src = u; await img.decode(); URL.revokeObjectURL(u);
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return new Promise(r => cv.toBlob(r, 'image/jpeg', .72));
+}
+async function fotosUI(c) {
+  const box = $('fotosBox'); if (!box) return;
+  if (!sb || !sessao) { box.innerHTML = '<p class="muted">Entre na sua conta (menu ☰ → Sincronização) para guardar fotografias. Ficam privadas, só visíveis com a sua conta.</p>'; return; }
+  const fotos = c.fotos || [];
+  const falta = fotos.filter(f => !urlFoto.has(f));
+  if (falta.length) { const {data} = await sb.storage.from('fotos').createSignedUrls(falta, 3600); for (const d of data || []) if (d.signedUrl) urlFoto.set(d.path, d.signedUrl); }
+  if ($('fotosBox') !== box) return;
+  box.innerHTML = `<div class="fotos">${fotos.map((f, i) => `<button type="button" data-i="${i}" aria-label="Ver fotografia ${i + 1}"></button>`).join('')}<button type="button" class="add" id="fotoAdd">+ Foto</button></div>`;
+  box.querySelectorAll('[data-i]').forEach(b => { const u = urlFoto.get(fotos[+b.dataset.i]); if (u) b.style.backgroundImage = `url("${u.replace(/"/g, '%22')}")`; });
+  box.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'fotoAdd') { const i = $('fotoIn'); i.value = ''; i.onchange = () => i.files[0] && enviarFoto(c, i.files[0]); i.click(); return; }
+    const path = fotos[+b.dataset.i]; const v = $('foto'); v.querySelector('img').src = urlFoto.get(path) || ''; v.style.display = 'flex';
+    $('fotoX').onclick = () => v.style.display = 'none';
+    $('fotoDel').onclick = async () => { if (!await pergunta('Apagar esta fotografia?', 'Apagar')) return; v.style.display = 'none'; await sb.storage.from('fotos').remove([path]); c.fotos = (c.fotos || []).filter(x => x !== path); c.atualizado = new Date().toISOString(); save(); fotosUI(c); };
+  };
+}
+async function enviarFoto(c, file) {
+  const box = $('fotosBox'); if (box) box.insertAdjacentHTML('beforeend', '<p class="muted" id="fotoEst">A enviar a fotografia…</p>');
+  try {
+    const blob = await comprimir(file);
+    const path = `${sessao.user.id}/${c.id}/${Date.now().toString(36)}.jpg`;
+    const {error} = await sb.storage.from('fotos').upload(path, blob, {contentType:'image/jpeg', upsert:false});
+    if (error) throw error;
+    c.fotos = [...(c.fotos || []), path]; c.atualizado = new Date().toISOString(); save();
+    fotosUI(c); toast('Fotografia guardada');
+  } catch(e) { const el = $('fotoEst'); if (el) el.textContent = 'Erro ao enviar: ' + (e.message || e); }
+}
+
+/* ================== Bloqueio com PIN (por aparelho) ================== */
+const PINK = KEY + '.pin';
+const hashPin = async (salt, pin) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const pinCfg = () => { try { return JSON.parse(localStorage.getItem(PINK)); } catch(e) { return null; } };
+let pinBuf = '', pinModo = null, pinPrimeiro = '', falhas = 0, bloqAte = 0, saiuEm = 0;
+function pad(titulo, modo) {
+  pinModo = modo; pinBuf = ''; $('lockT').textContent = titulo; $('lockE').textContent = '';
+  $('lockP').innerHTML = [1,2,3,4,5,6,7,8,9].map(n => `<button data-n="${n}">${n}</button>`).join('') + `<button class="t" data-n="x">${modo === 'abrir' ? '' : 'Cancelar'}</button><button data-n="0">0</button><button class="t" data-n="b">Apagar</button>`;
+  $('lockX').innerHTML = modo === 'abrir' ? '<button class="lk" id="pinEsq">Esqueci-me do PIN</button>' : '';
+  if ($('pinEsq')) $('pinEsq').onclick = esqueci;
+  dots(); $('lock').classList.add('on');
+}
+const dots = () => $('lockD').innerHTML = [0,1,2,3].map(i => `<i class="${i < pinBuf.length ? 'f' : ''}"></i>`).join('');
+$('lockP').onclick = async e => {
+  const b = e.target.closest('[data-n]'); if (!b) return;
+  const n = b.dataset.n;
+  if (n === 'x') { if (pinModo !== 'abrir') { $('lock').classList.remove('on'); menu(); } return; }
+  if (n === 'b') { pinBuf = pinBuf.slice(0, -1); return dots(); }
+  if (pinBuf.length >= 4) return;
+  pinBuf += n; dots();
+  if (pinBuf.length < 4) return;
+  const v = pinBuf;
+  if (pinModo === 'abrir') {
+    if (Date.now() < bloqAte) { $('lockE').textContent = 'Demasiadas tentativas. Espere um pouco.'; pinBuf = ''; return dots(); }
+    const cfg = pinCfg();
+    if (cfg && await hashPin(cfg.salt, v) === cfg.hash) { falhas = 0; $('lock').classList.remove('on'); }
+    else { falhas++; if (falhas >= 5) { bloqAte = Date.now() + 30000; falhas = 0; } $('lockE').textContent = 'PIN errado'; pinBuf = ''; setTimeout(dots, 150); }
+  } else if (pinModo === 'novo1') { pinPrimeiro = v; pad('Repita o PIN', 'novo2'); }
+  else if (pinModo === 'novo2') {
+    if (v !== pinPrimeiro) { pad('Os PINs não coincidem. Escolha um PIN de 4 dígitos', 'novo1'); return; }
+    const salt = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    try { localStorage.setItem(PINK, JSON.stringify({salt, hash:await hashPin(salt, v)})); } catch(e) {}
+    $('lock').classList.remove('on'); menu(); toast('PIN ativado');
+  }
+};
+function esqueci() {
+  if (sb && sessao) {
+    $('lockX').innerHTML = `<form id="pinF"><p style="color:#cfd6de">Entre com a palavra-passe da conta ${esc(sessao.user.email)} para tirar o PIN.</p><input id="pinPw" type="password" placeholder="Palavra-passe" autocomplete="current-password"><button class="btn pri" style="background:#fff;color:#111">Confirmar</button></form>`;
+    $('pinF').onsubmit = async e => {
+      e.preventDefault();
+      const {error} = await sb.auth.signInWithPassword({email:sessao.user.email, password:$('pinPw').value});
+      if (error) { $('lockE').textContent = 'Palavra-passe errada'; return; }
+      localStorage.removeItem(PINK); $('lock').classList.remove('on'); toast('PIN removido. Pode definir um novo no menu.');
+    };
+  } else {
+    $('lockX').innerHTML = `<p style="color:#cfd6de;max-width:320px">Sem conta ligada, a única forma é apagar os dados deste aparelho.</p><button class="lk" id="pinWipe">Apagar dados deste aparelho</button>`;
+    $('pinWipe').onclick = async () => { localStorage.clear(); try { indexedDB.deleteDatabase('mapaClientes'); } catch(e) {} location.reload(); };
+  }
+}
+function pinMenu() {
+  const box = $('pinBox'); if (!box) return;
+  const on = !!pinCfg();
+  box.innerHTML = `<p class="muted" style="margin:6px 0">${on ? 'A app pede o PIN ao abrir e depois de 2 minutos fora da app.' : 'Peça um PIN de 4 dígitos ao abrir a app, para proteger NIFs e moradas se perder o telemóvel.'}</p>
+    <div class="btns" style="margin-top:8px">${on ? '<button class="btn" id="pinMud">Mudar PIN</button><button class="btn" id="pinOff">Desligar PIN</button>' : '<button class="btn pri" id="pinOn">Definir PIN</button>'}</div>`;
+  if ($('pinOn')) $('pinOn').onclick = () => pad('Escolha um PIN de 4 dígitos', 'novo1');
+  if ($('pinMud')) $('pinMud').onclick = () => pad('Escolha o novo PIN', 'novo1');
+  if ($('pinOff')) $('pinOff').onclick = async () => { if (await pergunta('Desligar o PIN neste aparelho?', 'Desligar')) { localStorage.removeItem(PINK); pinMenu(); } };
+}
+if (pinCfg()) pad('Introduza o PIN', 'abrir');
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saiuEm = Date.now();
+  else if (pinCfg() && saiuEm && Date.now() - saiuEm > 120000 && !$('lock').classList.contains('on')) pad('Introduza o PIN', 'abrir');
+});
 
 /* ================== Aba Clientes (base de dados) ================== */
 const CLIF = [
