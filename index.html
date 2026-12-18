@@ -110,6 +110,7 @@ h3{margin:22px 0 2px;font-size:16px;font-weight:800}
 @media(min-width:900px){#cliList,#cliHead{width:100%;max-width:900px;margin:0 auto}}
 .porta{background:#fff;border:1.5px solid #333;border-radius:6px;padding:0 5px;font:800 12px/18px Figtree,system-ui,sans-serif;box-shadow:none;color:#111}.porta::before{display:none}
 #map:not(.perto) .porta{display:none}
+.info .leaflet-popup-content{margin:10px 12px;font:15px/1.35 Figtree,system-ui,sans-serif}
 #toast{position:fixed;z-index:900;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw}
 #dlg{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.4);display:none;place-items:center;padding:20px}
 #dlg>div{background:#fff;border-radius:16px;padding:20px;max-width:380px;width:100%}
@@ -357,21 +358,43 @@ let modoAdd = false;
 function setAdd(on) { modoAdd = on; $('add').classList.toggle('on', on); $('add').textContent = on ? 'Cancelar' : '+ Casa'; $('hint').style.display = on ? 'block' : 'none'; map.getContainer().style.cursor = on ? 'crosshair' : ''; }
 $('add').onclick = () => { if (colocarId) { colocarId = null; } setAdd(!modoAdd); };
 let colocarId = null;
-map.on('click', e => {
-  if (!modoAdd) return;
+let infoPop = null;
+map.on('click', async e => {
+  if (!modoAdd) {
+    /* Toque no mapa: mostra a morada com o número da porta e permite marcar ali uma casa */
+    if ($('sheet').classList.contains('open')) return;
+    const ll = e.latlng;
+    infoPop = L.popup({closeButton:false, autoPan:false, className:'info'}).setLatLng(ll).setContent('<span class="muted">A procurar a morada…</span>').openOn(map);
+    const m = await morada(ll.lat, ll.lng);
+    if (!infoPop || !map.hasLayer(infoPop) || !infoPop.getLatLng().equals(ll)) return;
+    const box = document.createElement('div');
+    box.innerHTML = `<b style="font-size:15px"></b><br><button class="btn pri" style="height:38px;margin-top:6px;font-size:14px">+ Marcar casa aqui</button>`;
+    box.querySelector('b').textContent = m || 'Morada desconhecida';
+    box.querySelector('button').onclick = () => { map.closePopup(); const c = novaCasa(ll, m); };
+    infoPop.setContent(box);
+    return;
+  }
   setAdd(false);
   if (colocarId) { const c = DB.casas.find(x => x.id === colocarId); colocarId = null; if (c) { c.lat = e.latlng.lat; c.lng = e.latlng.lng; c.atualizado = new Date().toISOString(); save(); draw(); abrirCasa(c.id); } return; }
   novaCasa(e.latlng);
 });
 map.on('contextmenu', e => { if (!modoAdd) novaCasa(e.latlng); });
 
-function novaCasa(ll) {
+function novaCasa(ll, moradaJa) {
   const c = {id:uid(), lat:ll ? ll.lat : null, lng:ll ? ll.lng : null, morada:'', operadora:'vodafone', estado:ll ? 'visitar' : 'cliente', nome:'', nif:'', telefone:'', registo:isoD(today()), extras:'Não', extrasFalta:'', inicio:'', contratoFalta:'', notas:'', criado:new Date().toISOString(), _novo:true};
+  if (moradaJa) c.morada = moradaJa;
   DB.casas.push(c); draw(); abrirCasa(c.id);
-  if (ll) morada(ll.lat, ll.lng).then(m => { if (m && !c.morada) { c.morada = m; const f = $('f_morada'); if (f && editId === c.id && !f.value) f.value = m; } });
+  if (ll && !moradaJa) morada(ll.lat, ll.lng).then(m => { if (m && !c.morada) { c.morada = m; const f = $('f_morada'); if (f && editId === c.id && !f.value) f.value = m; } });
 }
 
+/* Morada com número da porta: primeiro a TomTom (sabe mais números em Portugal), depois o OpenStreetMap */
+const TT_KEY = 'YHXifKZo0Ge3Fl8LVHOGaGIGUZJOHx9f';
 async function morada(lat, lng) {
+  try {
+    const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${lat},${lng}.json?key=${TT_KEY}&language=pt-PT`);
+    const a = ((await r.json()).addresses || [])[0]?.address;
+    if (a && a.streetName) return [a.streetName + (a.streetNumber ? ', ' + a.streetNumber : ''), a.municipalitySubdivision || a.municipality].filter(Boolean).join(', ');
+  } catch(e) {}
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=pt&lat=${lat}&lon=${lng}`);
     const j = await r.json(), a = j.address || {};
@@ -588,7 +611,7 @@ function menu() {
     <h3>Operadoras e cores das bandeiras</h3>
     <div id="opList"></div>
     <div class="btns"><button class="btn" id="m_addOp">+ Operadora</button><button class="btn pri" id="m_saveS">Guardar definições</button></div>
-    <p class="muted">Versão da app: 18/12 · 21h50</p>
+    <p class="muted">Versão da app: 18/12 · 22h00</p>
     <h3>Legenda</h3>
     <p class="muted">A cor da bandeira é a operadora. A bolinha no canto é o estado: <span style="color:#0a5cff">●</span> por visitar, <span style="color:#7b4dff">●</span> voltar, <span style="color:#00a05a">●</span> cliente, <span style="color:#8a929c">●</span> sem interesse, <b style="color:#e67700">!</b> renovação ou extras a chegar, <b style="color:#d62828">!</b> já pode renovar. Toque longo no mapa também cria uma casa.</p>
   `, 'menu');
