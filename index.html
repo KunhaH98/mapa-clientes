@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mapa de clientes</title>
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clientes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#fff;--ink:#111418;--mute:#5d6570;--line:#e3e6ea;--soft:#f3f5f7;--acc:#0a5cff;--warn:#e67700;--bad:#d62828;--ok:#00a05a;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#map{position:fixed;inset:0;z-index:1;background:#dde3e8}
+#top{position:fixed;z-index:500;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 10px 0;display:flex;gap:8px;pointer-events:none}
+#top>*{pointer-events:auto}
+#q{flex:1;height:46px;border:0;border-radius:23px;padding:0 18px;font-size:16px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.round{width:46px;height:46px;flex:none;border:0;border-radius:23px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18);display:grid;place-items:center;font-size:20px;font-weight:800}
+.round svg{width:22px;height:22px}
+#results{position:fixed;z-index:600;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 62px);background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);max-height:50vh;overflow:auto;display:none}
+#results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 16px;font-size:15px}
+#chips{position:fixed;z-index:500;left:0;right:0;top:calc(env(safe-area-inset-top) + 64px);display:flex;gap:6px;overflow-x:auto;padding:0 10px 6px;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;border:0;border-radius:18px;padding:0 14px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.18);font-size:14px;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.chip b{font-weight:800;color:var(--mute)}
+.chip.on{background:var(--ink);color:#fff}.chip.on b{color:#cfd5dc}
+.chip .dot{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.25)}
+.chip.off{opacity:.45}
+#ops{top:calc(env(safe-area-inset-top) + 106px)}
+#fabs{position:fixed;z-index:500;right:12px;bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+#add{height:56px;border:0;border-radius:28px;padding:0 22px;background:var(--bad);color:#fff;font-weight:800;font-size:17px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#add.on{background:var(--ink)}
+#hint{position:fixed;z-index:500;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 150px);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw;text-align:center}
+#sheet{position:fixed;z-index:700;left:0;right:0;bottom:0;max-height:82vh;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -6px 28px rgba(0,0,0,.25);transform:translateY(105%);transition:transform .22s ease;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+#sheet.open{transform:none}
+@media(min-width:900px){#sheet{left:auto;top:0;width:420px;max-height:none;border-radius:0;transform:translateX(105%)}#sheet.open{transform:none}#fabs{right:20px}}
+@media(prefers-reduced-motion:reduce){#sheet{transition:none}}
+@media(min-width:900px){#sheet.wide{width:min(1100px,100vw)}}
+.scroll{overflow-x:auto}
+.tab{border-collapse:collapse;font-size:14px;min-width:1100px}
+.tab th{text-align:left;font-size:12px;color:var(--mute);padding:6px 8px;border-bottom:2px solid var(--line);white-space:nowrap}
+.tab td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.tab tbody tr{cursor:pointer}.tab tbody tr:hover{background:var(--soft)}
+#sheetHead{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+#sheetHead h2{flex:1;margin:0;font-size:20px;font-weight:800;line-height:1.15}
+#sheetBody{overflow:auto;padding:14px 16px 24px;-webkit-overflow-scrolling:touch}
+.x{width:44px;height:44px;border:0;background:var(--soft);border-radius:22px;font-size:20px}
+label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin:12px 0 4px}
+input,select,textarea{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;background:#fff}
+textarea{height:80px;padding:10px 12px;resize:vertical}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{height:40px;border:1px solid var(--line);background:#fff;border-radius:20px;padding:0 14px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+.seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg .dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.25)}
+h3{margin:22px 0 2px;font-size:16px;font-weight:800}
+.status{border-radius:12px;padding:12px 14px;margin-top:10px;background:var(--soft);font-size:15px}
+.status strong{display:block;font-size:17px}
+.st-ok{background:#e6f6ee}.st-soon{background:#fff1dc}.st-now{background:#fde2e2}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.btn{height:46px;border:0;border-radius:12px;padding:0 18px;font-weight:800;background:var(--soft);display:inline-flex;align-items:center;text-decoration:none;color:var(--ink);font-size:15px}
+.btn.pri{background:var(--ink);color:#fff}.btn.del{color:var(--bad)}
+.muted{color:var(--mute);font-size:14px}
+.item{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 2px}
+.item .dot{width:16px;height:16px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.25)}
+.item .t{flex:1}.item .t b{display:block;font-size:16px}.item .t span{font-size:14px;color:var(--mute)}
+.tag{font-size:12px;font-weight:800;border-radius:8px;padding:3px 8px;background:var(--soft);white-space:nowrap}
+.tag.now{background:#fde2e2;color:#a61b1b}.tag.soon{background:#fff1dc;color:#8a4700}.tag.ok{background:#e6f6ee;color:#006b3c}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.stats div{background:var(--soft);border-radius:12px;padding:10px}
+.stats b{display:block;font-size:26px;font-weight:800;line-height:1.1}
+.stats span{font-size:13px;color:var(--mute)}
+.oprow{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;gap:8px;align-items:center;margin-top:8px}
+.oprow input[type=color]{padding:2px;height:44px}
+.flag{background:none;border:0}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-bottom.leaflet-left{bottom:env(safe-area-inset-bottom)}
+#toast{position:fixed;z-index:900;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;display:none;max-width:90vw}
+#dlg{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.4);display:none;place-items:center;padding:20px}
+#dlg>div{background:#fff;border-radius:16px;padding:20px;max-width:380px;width:100%}
+#dlg p{margin:0 0 14px}
+#boot{position:fixed;inset:0;z-index:2;display:grid;place-items:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<div id="boot">A carregar o mapa…</div>
+<div id="map" aria-label="Mapa"></div>
+
+<div id="top">
+  <button class="round" id="menuBtn" aria-label="Menu" title="Menu">☰</button>
+  <input id="q" type="search" placeholder="Procurar morada ou cliente" autocomplete="off" enterkeyhint="search">
+  <button class="round" id="listBtn" aria-label="Lista" title="Lista">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+  </button>
+</div>
+<div id="results"></div>
+<div id="chips" role="toolbar" aria-label="Filtrar por estado"></div>
+<div id="ops" class="" role="toolbar" aria-label="Filtrar por operadora"></div>
+<div id="hint">Toque no mapa onde fica a casa</div>
+
+<div id="fabs">
+  <button class="round" id="layerBtn" aria-label="Mudar mapa / satélite" title="Mapa / satélite">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5zM2 16l10 5 10-5M2 12l10 5 10-5"/></svg>
+  </button>
+  <button class="round" id="gpsBtn" aria-label="A minha localização" title="A minha localização">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+  </button>
+  <button id="add">+ Casa</button>
+</div>
+
+<aside id="sheet" aria-live="polite">
+  <div id="sheetHead"><h2 id="sheetTitle"></h2><button class="x" id="sheetClose" aria-label="Fechar">✕</button></div>
+  <div id="sheetBody"></div>
+</aside>
+<div id="toast"></div>
+<div id="dlg"><div><p id="dlgText"></p><div class="btns" style="margin-top:0"><button class="btn" id="dlgNo">Cancelar</button><button class="btn pri" id="dlgYes">Sim</button></div></div></div>
+<input type="file" id="fileIn" hidden>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+/* ================== Dados ================== */
+const KEY = 'mapaClientes.v1';
+const ESTADOS = [
+  {id:'visitar', nome:'Por visitar', cor:'#0a5cff'},
+  {id:'voltar',  nome:'Voltar mais tarde', cor:'#7b4dff'},
+  {id:'cliente', nome:'Cliente ativo', cor:'#00a05a'},
+  {id:'nao',     nome:'Sem interesse', cor:'#8a929c'}
+];
+const DEF_OPS = [
+  {id:'vodafone', nome:'Vodafone', cor:'#e60000'},
+  {id:'meo',      nome:'MEO',      cor:'#ffc400'},
+  {id:'nos',      nome:'NOS',      cor:'#1b1b1b'},
+  {id:'digi',     nome:'DIGI',     cor:'#1f6fe5'},
+  {id:'nowo',     nome:'NOWO',     cor:'#ff7a00'},
+  {id:'outra',    nome:'Outra',    cor:'#9b59b6'},
+  {id:'nenhuma',  nome:'Sem operadora', cor:'#b8bec6'}
+];
+const blank = () => ({v:1, settings:{contrato:20, calcInicio:false, avisoRen:60, avisoExt:30, ops:DEF_OPS.map(o=>({...o}))}, casas:[], view:null});
+let DB;
+try { DB = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch(e) { DB = blank(); }
+if (!DB.settings) DB.settings = blank().settings;
+if (!Array.isArray(DB.casas)) DB.casas = [];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch(e) { toast('Não foi possível guardar neste navegador'); } };
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e) {}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const op = id => DB.settings.ops.find(o => o.id === id) || {id, nome: id || '—', cor:'#b8bec6'};
+const est = id => ESTADOS.find(e => e.id === id) || ESTADOS[0];
+
+/* ================== Datas (igual ao Excel: EDATE) ================== */
+const parseD = s => { if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? new Date(+m[1], m[2]-1, +m[3]) : null; };
+const fmtD = d => d ? d.toLocaleDateString('pt-PT') : '';
+const isoD = d => d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` : '';
+const edate = (d, m) => { const y = d.getFullYear(), mo = d.getMonth() + (+m), last = new Date(y, mo + 1, 0).getDate(); return new Date(y, mo, Math.min(d.getDate(), last)); };
+const today = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+const days = d => Math.round((d - today()) / 864e5);
+
+function calc(c) {
+  const s = DB.settings, r = {};
+  /* Mesma regra do Excel: data de registo + meses em falta; ou, se ativado, início + meses do contrato */
+  const reg = parseD(c.registo), ini = parseD(c.inicio);
+  if (reg && +c.contratoFalta > 0) r.renova = edate(reg, c.contratoFalta);
+  else if (!(+c.contratoFalta > 0) && s.calcInicio && ini) r.renova = edate(ini, s.contrato);
+  if (r.renova) {
+    r.dRen = days(r.renova);
+    r.ren = r.dRen <= 0 ? 'now' : r.dRen <= s.avisoRen ? 'soon' : 'ok';
+  }
+  if (c.extras === 'Sim' && reg && +c.extrasFalta > 0) {
+    r.fimExt = edate(reg, c.extrasFalta);
+    r.dExt = days(r.fimExt);
+    r.ext = r.dExt < 0 ? 'end' : r.dExt <= s.avisoExt ? 'soon' : 'ok';
+  }
+  return r;
+}
+const renTxt = r => r.ren === 'now' ? 'PODE RENOVAR' : r.ren === 'soon' ? 'RENOVAR EM BREVE' : r.ren ? 'A aguardar' : '';
+const extTxt = r => r.ext === 'end' ? 'EXTRAS TERMINADOS' : r.ext === 'soon' ? 'EXTRAS A TERMINAR' : r.ext ? 'OK' : '';
+const diasTxt = n => n === 0 ? 'hoje' : n > 0 ? `faltam ${n} dias` : `há ${-n} dias`;
+
+/* ================== Filtros ================== */
+const FILTROS = [
+  {id:'todas',  nome:'Todas',            f:() => true},
+  {id:'visitar',nome:'Por visitar',      f:c => c.estado === 'visitar'},
+  {id:'voltar', nome:'Voltar',           f:c => c.estado === 'voltar'},
+  {id:'cliente',nome:'Clientes ativos',  f:c => c.estado === 'cliente'},
+  {id:'renovar',nome:'Renovações',       f:c => c.estado === 'cliente' && ['now','soon'].includes(calc(c).ren)},
+  {id:'extras', nome:'Extras a terminar',f:c => c.estado === 'cliente' && ['end','soon'].includes(calc(c).ext)},
+  {id:'nao',    nome:'Sem interesse',    f:c => c.estado === 'nao'}
+];
+let filtro = 'todas';
+let opsOff = new Set();
+try { const v = JSON.parse(localStorage.getItem(KEY + '.ui')); if (v) { filtro = v.filtro || 'todas'; opsOff = new Set(v.opsOff || []); } } catch(e) {}
+const saveUI = () => { try { localStorage.setItem(KEY + '.ui', JSON.stringify({filtro, opsOff:[...opsOff]})); } catch(e) {} };
+const visiveis = () => { const F = FILTROS.find(x => x.id === filtro) || FILTROS[0]; return DB.casas.filter(c => F.f(c) && !opsOff.has(c.operadora)); };
+
+/* ================== Mapa ================== */
+if (!window.L) { $('boot').textContent = 'Sem ligação à internet: não foi possível carregar o mapa.'; throw new Error('Leaflet'); }
+$('boot').remove();
+/* Só Portugal continental: o mapa não sai destes limites */
+const PT = L.latLngBounds([36.7, -9.8], [42.3, -6.0]);
+const map = L.map('map', {zoomControl:false, attributionControl:true, maxBounds:PT.pad(0.05), maxBoundsViscosity:1, minZoom:6});
+const minZ = () => { const z = map.getBoundsZoom(PT, false); map.setMinZoom(Math.max(6, z)); };
+minZ(); addEventListener('resize', minZ);
+const start = DB.view;
+if (start && PT.pad(0.05).contains([start.lat, start.lng])) map.setView([start.lat, start.lng], Math.max(start.z, map.getMinZoom())); else map.fitBounds(PT);
+const camadas = {
+  mapa: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, bounds:PT.pad(0.1), attribution:'© OpenStreetMap'}),
+  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, bounds:PT.pad(0.1), attribution:'Imagens © Esri'})
+};
+let camada = 'mapa'; camadas.mapa.addTo(map);
+$('layerBtn').onclick = () => { map.removeLayer(camadas[camada]); camada = camada === 'mapa' ? 'sat' : 'mapa'; camadas[camada].addTo(map); toast(camada === 'sat' ? 'Vista de satélite' : 'Vista de mapa'); };
+map.on('moveend', () => { const c = map.getCenter(); DB.view = {lat:c.lat, lng:c.lng, z:map.getZoom()}; save(); });
+
+function flagIcon(c) {
+  const o = op(c.operadora), r = c.estado === 'cliente' ? calc(c) : {};
+  let badge = '';
+  if (r.ren === 'now' || r.ren === 'soon' || r.ext === 'end' || r.ext === 'soon')
+    badge = `<circle cx="27" cy="7" r="7" fill="${r.ren === 'now' ? '#d62828' : '#e67700'}" stroke="#fff" stroke-width="2"/><text x="27" y="11" text-anchor="middle" font-size="11" font-weight="800" fill="#fff" font-family="sans-serif">!</text>`;
+  else badge = `<circle cx="27" cy="7" r="6" fill="${est(c.estado).cor}" stroke="#fff" stroke-width="2"/>`;
+  const light = /^#(ff[c-f]|f[c-f]{2}|[d-f][0-9a-f][d-f])/i.test(o.cor);
+  const html = `<svg width="36" height="44" viewBox="0 0 36 44" style="overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))">
+    <rect x="3" y="4" width="3" height="38" rx="1.5" fill="#333"/>
+    <path d="M6 5h20l-5 8 5 8H6z" fill="${o.cor}" stroke="${light ? '#7a6400' : '#fff'}" stroke-width="1.5" stroke-linejoin="round"/>
+    ${badge}<circle cx="4.5" cy="42" r="2.5" fill="#333"/></svg>`;
+  return L.divIcon({html, className:'flag', iconSize:[36,44], iconAnchor:[4,42]});
+}
+
+const markers = new Map();
+let editId = null;
+function draw() {
+  const vis = new Set(visiveis().map(c => c.id));
+  for (const [id, m] of markers) if (!vis.has(id) || !DB.casas.find(c => c.id === id && c.lat != null)) { map.removeLayer(m); markers.delete(id); }
+  for (const c of DB.casas) {
+    if (!vis.has(c.id) || c.lat == null) continue;
+    let m = markers.get(c.id);
+    if (!m) {
+      m = L.marker([c.lat, c.lng], {icon:flagIcon(c), draggable:false, keyboard:true, title:c.nome || c.morada || 'Casa'}).addTo(map);
+      m.on('click', () => abrirCasa(c.id));
+      m.on('dragend', e => { const k = DB.casas.find(x => x.id === c.id); if (!k) return; const p = e.target.getLatLng(); k.lat = p.lat; k.lng = p.lng; save(); toast('Posição atualizada'); });
+      markers.set(c.id, m);
+    } else { m.setLatLng([c.lat, c.lng]); m.setIcon(flagIcon(c)); }
+    m.options.title = c.nome || c.morada || 'Casa';
+    if (m.dragging) (c.id === editId ? m.dragging.enable() : m.dragging.disable());
+  }
+  chips();
+}
+
+function chips() {
+  const base = DB.casas.filter(c => !opsOff.has(c.operadora));
+  $('chips').innerHTML = FILTROS.map(F => `<button class="chip ${F.id === filtro ? 'on' : ''}" data-f="${F.id}">${esc(F.nome)} <b>${base.filter(F.f).length}</b></button>`).join('');
+  $('ops').innerHTML = DB.settings.ops.map(o => `<button class="chip ${opsOff.has(o.id) ? 'off' : ''}" data-o="${esc(o.id)}" aria-pressed="${!opsOff.has(o.id)}"><span class="dot" style="background:${esc(o.cor)}"></span>${esc(o.nome)}</button>`).join('');
+}
+$('ops').classList.add('chipsrow');
+$('ops').style.cssText = 'position:fixed;z-index:500;left:0;right:0;top:calc(env(safe-area-inset-top) + 106px);display:flex;gap:6px;overflow-x:auto;padding:0 10px 6px;scrollbar-width:none';
+$('chips').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; filtro = b.dataset.f; saveUI(); draw(); if ($('sheet').dataset.view === 'lista') lista(); };
+$('ops').onclick = e => { const b = e.target.closest('[data-o]'); if (!b) return; const id = b.dataset.o; opsOff.has(id) ? opsOff.delete(id) : opsOff.add(id); saveUI(); draw(); if ($('sheet').dataset.view === 'lista') lista(); };
+
+/* ================== Painel ================== */
+function sheet(title, html, view) {
+  $('sheetTitle').textContent = title; $('sheetBody').innerHTML = html; $('sheetBody').scrollTop = 0;
+  $('sheet').dataset.view = view; $('sheet').classList.remove('wide'); $('sheet').classList.add('open');
+}
+function fechar() {
+  $('sheet').classList.remove('open'); $('sheet').dataset.view = '';
+  if (editId) { const id = editId; editId = null; const c = DB.casas.find(x => x.id === id); if (c && c._novo) { DB.casas = DB.casas.filter(x => x.id !== id); save(); } draw(); }
+}
+$('sheetClose').onclick = fechar;
+addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('dlg').style.display === 'grid') $('dlg').style.display = 'none'; else fechar(); } });
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2600); }
+function pergunta(t, yes = 'Sim') { return new Promise(res => { $('dlgText').textContent = t; $('dlgYes').textContent = yes; $('dlg').style.display = 'grid'; $('dlgYes').onclick = () => { $('dlg').style.display = 'none'; res(true); }; $('dlgNo').onclick = () => { $('dlg').style.display = 'none'; res(false); }; }); }
+
+/* ================== Adicionar casa ================== */
+let modoAdd = false;
+function setAdd(on) { modoAdd = on; $('add').classList.toggle('on', on); $('add').textContent = on ? 'Cancelar' : '+ Casa'; $('hint').style.display = on ? 'block' : 'none'; map.getContainer().style.cursor = on ? 'crosshair' : ''; }
+$('add').onclick = () => { if (colocarId) { colocarId = null; } setAdd(!modoAdd); };
+let colocarId = null;
+map.on('click', e => {
+  if (!modoAdd) return;
+  setAdd(false);
+  if (colocarId) { const c = DB.casas.find(x => x.id === colocarId); colocarId = null; if (c) { c.lat = e.latlng.lat; c.lng = e.latlng.lng; save(); draw(); abrirCasa(c.id); } return; }
+  novaCasa(e.latlng);
+});
+map.on('contextmenu', e => { if (!modoAdd) novaCasa(e.latlng); });
+
+function novaCasa(ll) {
+  const c = {id:uid(), lat:ll ? ll.lat : null, lng:ll ? ll.lng : null, morada:'', operadora:'vodafone', estado:ll ? 'visitar' : 'cliente', nome:'', nif:'', telefone:'', registo:isoD(today()), extras:'Não', extrasFalta:'', inicio:'', contratoFalta:'', notas:'', criado:new Date().toISOString(), _novo:true};
+  DB.casas.push(c); draw(); abrirCasa(c.id);
+  if (ll) morada(ll.lat, ll.lng).then(m => { if (m && !c.morada) { c.morada = m; const f = $('f_morada'); if (f && editId === c.id && !f.value) f.value = m; } });
+}
+
+async function morada(lat, lng) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=pt&lat=${lat}&lon=${lng}`);
+    const j = await r.json(), a = j.address || {};
+    const rua = [a.road || a.pedestrian || a.footway, a.house_number].filter(Boolean).join(', ');
+    return [rua, a.city || a.town || a.village || a.suburb].filter(Boolean).join(', ') || j.display_name || '';
+  } catch(e) { return ''; }
+}
+
+/* ================== Ficha da casa / cliente ================== */
+function abrirCasa(id) {
+  const c = DB.casas.find(x => x.id === id); if (!c) return;
+  editId = id; draw();
+  if (c.lat != null) { const p = map.project([c.lat, c.lng], Math.max(map.getZoom(), 17)); map.setView(map.unproject(innerWidth < 900 ? p.add([0, innerHeight * .22]) : p.add([210, 0]), Math.max(map.getZoom(), 17)), Math.max(map.getZoom(), 17)); }
+  const ops = DB.settings.ops.map(o => `<button type="button" data-op="${esc(o.id)}" class="${c.operadora === o.id ? 'on' : ''}"><span class="dot" style="background:${esc(o.cor)}"></span>${esc(o.nome)}</button>`).join('');
+  const ests = ESTADOS.map(e => `<button type="button" data-est="${e.id}" class="${c.estado === e.id ? 'on' : ''}">${e.nome}</button>`).join('');
+  const s = DB.settings;
+  sheet(c._novo ? 'Nova casa' : (c.nome || c.morada || 'Casa'), `
+  <form id="ficha" autocomplete="off">
+    <label for="f_morada">Morada / rua</label>
+    <input id="f_morada" value="${esc(c.morada)}" placeholder="Rua, número, localidade">
+    <label>Operadora</label><div class="seg" id="segOp">${ops}</div>
+    <label>Estado</label><div class="seg" id="segEst">${ests}</div>
+    <div id="cli">
+      <h3>Cliente</h3>
+      <label for="f_nome">Nome do cliente</label><input id="f_nome" value="${esc(c.nome)}">
+      <div class="row">
+        <div><label for="f_nif">Contribuinte (NIF)</label><input id="f_nif" inputmode="numeric" value="${esc(c.nif)}"></div>
+        <div><label for="f_tel">Telefone</label><input id="f_tel" type="tel" value="${esc(c.telefone)}"></div>
+      </div>
+      <div class="row">
+        <div><label for="f_reg">Data de registo</label><input id="f_reg" type="date" value="${esc(c.registo)}"></div>
+        <div><label for="f_ini">Data de início</label><input id="f_ini" type="date" value="${esc(c.inicio)}"></div>
+      </div>
+      <label for="f_cm">Meses em falta do contrato (a contar da data de registo)</label><input id="f_cm" type="number" min="0" inputmode="numeric" placeholder="${s.calcInicio ? 'vazio = início + ' + s.contrato + ' meses' : 'ex.: 11'}" value="${esc(c.contratoFalta)}">
+      <div id="renBox"></div>
+      <label>Extras</label><div class="seg" id="segExt"><button type="button" data-ext="Sim" class="${c.extras === 'Sim' ? 'on' : ''}">Sim</button><button type="button" data-ext="Não" class="${c.extras !== 'Sim' ? 'on' : ''}">Não</button></div>
+      <div id="extF"><label for="f_em">Meses em falta dos extras (a contar da data de registo)</label><input id="f_em" type="number" min="0" inputmode="numeric" placeholder="ex.: 4" value="${esc(c.extrasFalta)}"></div>
+      <div id="extBox"></div>
+    </div>
+    <label for="f_notas">Notas</label><textarea id="f_notas">${esc(c.notas)}</textarea>
+    <div class="btns">
+      <button class="btn pri" type="submit">Guardar</button>
+      ${c.lat != null ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}" target="_blank" rel="noopener">Ir (GPS)</a>` : `<button class="btn" type="button" id="b_geo">Procurar morada</button><button class="btn" type="button" id="b_put">Pôr no mapa</button>`}
+      ${c._novo ? '' : '<button class="btn del" type="button" id="b_del">Apagar</button>'}
+    </div>
+    ${c.lat != null ? '<p class="muted">Para acertar a posição, arraste a bandeira no mapa enquanto esta ficha está aberta.</p>' : '<p class="muted">Este cliente ainda não tem posição no mapa.</p>'}
+  </form>`, 'casa');
+
+  const st = {operadora:c.operadora, estado:c.estado, extras:c.extras || 'Não'};
+  const seg = (box, attr, key) => $(box).onclick = e => { const b = e.target.closest(`[data-${attr}]`); if (!b) return; st[key] = b.dataset[attr]; $(box).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); upd(); };
+  seg('segOp', 'op', 'operadora'); seg('segEst', 'est', 'estado'); seg('segExt', 'ext', 'extras');
+  const lerForm = () => ({...c, ...st, morada:$('f_morada').value.trim(), nome:$('f_nome').value.trim(), nif:$('f_nif').value.trim(), telefone:$('f_tel').value.trim(), registo:$('f_reg').value, inicio:$('f_ini').value, contratoFalta:$('f_cm').value, extrasFalta:$('f_em').value, notas:$('f_notas').value});
+  function upd() {
+    const t = lerForm(), r = calc(t);
+    $('extF').style.display = t.extras === 'Sim' ? '' : 'none';
+    $('renBox').innerHTML = r.renova ? `<div class="status st-${r.ren}"><strong>${renTxt(r)}</strong>Renovação a ${fmtD(r.renova)} · ${diasTxt(r.dRen)}</div>` : '';
+    $('extBox').innerHTML = r.fimExt ? `<div class="status st-${r.ext === 'end' ? 'now' : r.ext}"><strong>${extTxt(r)}</strong>Extras acabam a ${fmtD(r.fimExt)} · ${diasTxt(r.dExt)}</div>` : '';
+  }
+  $('ficha').oninput = upd; upd();
+  $('ficha').onsubmit = e => {
+    e.preventDefault();
+    Object.assign(c, lerForm()); delete c._novo; c.atualizado = new Date().toISOString();
+    save(); editId = null; draw(); fechar(); toast('Guardado');
+  };
+  if ($('b_del')) $('b_del').onclick = async () => { if (await pergunta(`Apagar ${c.nome || c.morada || 'esta casa'}?`, 'Apagar')) { DB.casas = DB.casas.filter(x => x.id !== c.id); save(); editId = null; draw(); fechar(); toast('Apagado'); } };
+  if ($('b_put')) $('b_put').onclick = () => { Object.assign(c, lerForm()); save(); colocarId = c.id; editId = null; $('sheet').classList.remove('open'); setAdd(true); $('hint').textContent = 'Toque no mapa onde fica a casa de ' + (c.nome || 'este cliente'); };
+  if ($('b_geo')) $('b_geo').onclick = async () => { Object.assign(c, lerForm()); save(); const ok = await geocodificar(c); if (ok) { draw(); abrirCasa(c.id); } else toast('Morada não encontrada. Use "Pôr no mapa".'); };
+}
+
+/* ================== Pesquisa ================== */
+let qT;
+$('q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(procurar, 250); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(qT); procurar(true); } });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#results,#q')) $('results').style.display = 'none'; });
+async function procurar(web) {
+  const q = $('q').value.trim(), box = $('results');
+  if (q.length < 2) { box.style.display = 'none'; return; }
+  const n = q.toLowerCase();
+  const loc = DB.casas.filter(c => [c.nome, c.morada, c.nif, c.telefone].some(v => String(v || '').toLowerCase().includes(n))).slice(0, 8);
+  let html = loc.map(c => `<button data-id="${esc(c.id)}"><b>${esc(c.nome || c.morada || 'Casa')}</b><br><span class="muted">${esc(c.nome ? c.morada : est(c.estado).nome)}</span></button>`).join('');
+  html += `<button data-web="1">Procurar morada “${esc(q)}” no mapa…</button>`;
+  box.innerHTML = html; box.style.display = 'block';
+  if (web) buscarWeb(q);
+}
+$('results').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.id) { $('results').style.display = 'none'; abrirCasa(b.dataset.id); }
+  else if (b.dataset.web) buscarWeb($('q').value.trim());
+  else if (b.dataset.ll) { const [a, o] = b.dataset.ll.split(','); $('results').style.display = 'none'; map.setView([+a, +o], 18); }
+};
+async function nominatim(q) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=pt&viewbox=-9.8,42.3,-6.0,36.7&bounded=1&accept-language=pt&q=${encodeURIComponent(q)}`);
+  return r.json();
+}
+async function buscarWeb(q) {
+  const box = $('results'); box.innerHTML = '<button disabled>A procurar…</button>'; box.style.display = 'block';
+  try {
+    const j = await nominatim(q);
+    box.innerHTML = j.length ? j.map(p => `<button data-ll="${+p.lat},${+p.lon}">${esc(p.display_name)}</button>`).join('') : '<button disabled>Nada encontrado</button>';
+  } catch(e) { box.innerHTML = '<button disabled>Sem ligação à internet</button>'; }
+}
+async function geocodificar(c) {
+  if (!c.morada) return false;
+  try { const j = await nominatim(c.morada); if (!j.length) return false; c.lat = +j[0].lat; c.lng = +j[0].lon; save(); return true; } catch(e) { return false; }
+}
+
+/* ================== GPS ================== */
+let meLayer = null;
+$('gpsBtn').onclick = () => {
+  if (!navigator.geolocation) return toast('Localização indisponível');
+  toast('A procurar a sua localização…');
+  navigator.geolocation.getCurrentPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    if (meLayer) map.removeLayer(meLayer);
+    meLayer = L.circleMarker(ll, {radius:9, color:'#fff', weight:3, fillColor:'#0a5cff', fillOpacity:1}).addTo(map);
+    map.setView(ll, 18);
+  }, () => toast('Não foi possível obter a localização (permita o acesso nas definições)'), {enableHighAccuracy:true, timeout:12000});
+};
+
+/* ================== Lista ================== */
+function lista() {
+  const vis = visiveis().slice();
+  const key = c => { const r = c.estado === 'cliente' ? calc(c) : {}; return r.dRen ?? 1e6; };
+  vis.sort((a, b) => key(a) - key(b) || String(a.nome || a.morada).localeCompare(String(b.nome || b.morada)));
+  const semPos = DB.casas.filter(c => c.lat == null);
+  const F = FILTROS.find(x => x.id === filtro);
+  sheet(`${F.nome} (${vis.length})`, `
+    <div class="btns" style="margin:0 0 10px"><button class="btn pri" id="b_novoCli">+ Cliente</button><button class="btn" id="b_tab">Ver como tabela (Excel)</button></div>
+    ${semPos.length ? `<div class="status st-soon"><strong>${semPos.length} sem posição no mapa</strong>Clientes importados do Excel ainda por localizar.<div class="btns" style="margin-top:8px"><button class="btn pri" id="b_geoAll">Localizar pelas moradas</button></div></div>` : ''}
+    ${vis.length ? vis.map(item).join('') : '<p class="muted">Nenhuma casa com este filtro. Toque em “+ Casa” e depois no mapa para marcar uma.</p>'}
+    ${semPos.length ? '<h3>Sem posição</h3>' + semPos.map(item).join('') : ''}`, 'lista');
+  if ($('b_geoAll')) $('b_geoAll').onclick = geoTodos;
+  $('b_novoCli').onclick = () => novaCasa(null);
+  $('b_tab').onclick = tabela;
+}
+function tabela() {
+  const vis = visiveis().filter(c => c.estado === 'cliente' || c.nome);
+  const k = c => calc(c).dRen ?? 1e6;
+  vis.sort((a, b) => k(a) - k(b));
+  const cls = t => t === 'now' || t === 'end' ? 'now' : t === 'soon' ? 'soon' : t ? 'ok' : '';
+  sheet(`Clientes (${vis.length})`, `
+    <div class="btns" style="margin:0 0 10px"><button class="btn" id="b_lista">← Lista</button><button class="btn pri" id="b_novoCli2">+ Cliente</button></div>
+    <div class="scroll"><table class="tab"><thead><tr>${['Nome','NIF','Rua','Registo','Extras','Fim extras','Dias extras','Lembrete extras','Início','Renovação','Dias p/ renovar','Lembrete renovação','Notas'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
+    ${vis.map(c => { const r = calc(c); return `<tr data-id="${esc(c.id)}"><td><b>${esc(c.nome || '—')}</b></td><td>${esc(c.nif)}</td><td>${esc(c.morada)}</td><td>${fmtD(parseD(c.registo))}</td><td>${esc(c.extras)}</td><td>${fmtD(r.fimExt)}</td><td>${r.dExt ?? ''}</td><td>${r.ext ? `<span class="tag ${cls(r.ext)}">${extTxt(r)}</span>` : ''}</td><td>${fmtD(parseD(c.inicio))}</td><td>${fmtD(r.renova)}</td><td>${r.dRen ?? ''}</td><td>${r.ren ? `<span class="tag ${cls(r.ren)}">${renTxt(r)}</span>` : ''}</td><td>${esc(c.notas)}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    ${vis.length ? '<p class="muted">Toque numa linha para abrir a ficha. Deslize para o lado para ver todas as colunas.</p>' : '<p class="muted">Ainda não há clientes. Toque em “+ Cliente” ou importe o Excel no menu.</p>'}`, 'tabela');
+  $('sheet').classList.add('wide');
+  $('b_lista').onclick = lista; $('b_novoCli2').onclick = () => novaCasa(null);
+  $('sheetBody').querySelector('tbody').onclick = e => { const tr = e.target.closest('tr'); if (tr) abrirCasa(tr.dataset.id); };
+}
+function item(c) {
+  const o = op(c.operadora), r = c.estado === 'cliente' ? calc(c) : {};
+  let tag = `<span class="tag">${esc(est(c.estado).nome)}</span>`;
+  if (r.ren) tag = `<span class="tag ${r.ren}">${r.ren === 'now' ? 'Pode renovar' : r.ren === 'soon' ? 'Renova em ' + r.dRen + ' d' : 'Renova ' + fmtD(r.renova)}</span>`;
+  if (r.ext === 'end' || r.ext === 'soon') tag += ` <span class="tag soon">Extras</span>`;
+  return `<button class="item" data-id="${esc(c.id)}"><span class="dot" style="background:${esc(o.cor)}"></span><span class="t"><b>${esc(c.nome || c.morada || 'Casa sem nome')}</b><span>${esc(c.nome ? c.morada : o.nome)}</span></span>${tag}</button>`;
+}
+$('sheetBody').addEventListener('click', e => { const b = e.target.closest('.item'); if (b) abrirCasa(b.dataset.id); });
+$('listBtn').onclick = () => $('sheet').dataset.view === 'lista' ? fechar() : lista();
+
+async function geoTodos() {
+  const pend = DB.casas.filter(c => c.lat == null && c.morada);
+  let ok = 0, i = 0;
+  for (const c of pend) {
+    i++; const b = $('b_geoAll'); if (b) b.textContent = `A localizar ${i} de ${pend.length}…`;
+    if (await geocodificar(c)) ok++;
+    await new Promise(r => setTimeout(r, 1100));
+  }
+  draw(); lista();
+  toast(`${ok} de ${pend.length} localizados. Os restantes: abra e use “Pôr no mapa”.`);
+}
+
+/* ================== Menu: resumo, importar, exportar, definições ================== */
+function menu() {
+  const s = DB.settings, cl = DB.casas.filter(c => c.estado === 'cliente');
+  const rn = cl.filter(c => calc(c).ren === 'now').length, sn = cl.filter(c => calc(c).ren === 'soon').length;
+  sheet('Mapa de clientes', `
+    <div class="stats">
+      <div><b>${DB.casas.filter(c => c.estado === 'visitar').length}</b><span>por visitar</span></div>
+      <div><b>${cl.length}</b><span>clientes ativos</span></div>
+      <div><b style="color:var(--bad)">${rn}</b><span>podem renovar</span></div>
+      <div><b style="color:var(--warn)">${sn}</b><span>renovam em breve</span></div>
+      <div><b>${cl.filter(c => ['end','soon'].includes(calc(c).ext)).length}</b><span>extras a terminar</span></div>
+      <div><b>${DB.casas.length}</b><span>casas marcadas</span></div>
+    </div>
+    <p class="muted">Os dados ficam guardados só neste telemóvel/navegador. Faça uma cópia de segurança de vez em quando.</p>
+    <h3>Excel</h3>
+    <div class="btns" style="margin-top:8px">
+      <button class="btn" id="m_impX">Importar Excel de clientes</button>
+      <button class="btn" id="m_expX">Exportar para Excel</button>
+    </div>
+    <h3>Cópia de segurança</h3>
+    <div class="btns" style="margin-top:8px">
+      <button class="btn" id="m_bk">Guardar cópia</button>
+      <button class="btn" id="m_rs">Restaurar cópia</button>
+    </div>
+    <h3>Lembretes (iguais à folha Definições do Excel)</h3>
+    <div class="row">
+      <div><label for="s_ci">Sem meses em falta, calcular pela data de início?</label><select id="s_ci"><option value="0"${s.calcInicio ? '' : ' selected'}>Não</option><option value="1"${s.calcInicio ? ' selected' : ''}>Sim</option></select></div>
+      <div><label for="s_c">Meses do contrato até poder renovar</label><input id="s_c" type="number" min="1" value="${s.contrato}"></div>
+      <div><label for="s_ar">Avisar renovação (dias antes)</label><input id="s_ar" type="number" min="0" value="${s.avisoRen}"></div>
+      <div><label for="s_ae">Avisar fim extras (dias antes)</label><input id="s_ae" type="number" min="0" value="${s.avisoExt}"></div>
+    </div>
+    <h3>Operadoras e cores das bandeiras</h3>
+    <div id="opList"></div>
+    <div class="btns"><button class="btn" id="m_addOp">+ Operadora</button><button class="btn pri" id="m_saveS">Guardar definições</button></div>
+    <h3>Legenda</h3>
+    <p class="muted">A cor da bandeira é a operadora. A bolinha no canto é o estado: <span style="color:#0a5cff">●</span> por visitar, <span style="color:#7b4dff">●</span> voltar, <span style="color:#00a05a">●</span> cliente, <span style="color:#8a929c">●</span> sem interesse, <b style="color:#e67700">!</b> renovação ou extras a chegar, <b style="color:#d62828">!</b> já pode renovar. Toque longo no mapa também cria uma casa.</p>
+  `, 'menu');
+  let ops = s.ops.map(o => ({...o}));
+  const drawOps = () => { $('opList').innerHTML = ops.map((o, i) => `<div class="oprow"><input type="color" value="${esc(o.cor)}" data-i="${i}" data-k="cor" aria-label="Cor"><input value="${esc(o.nome)}" data-i="${i}" data-k="nome" aria-label="Nome"><button class="x" data-del="${i}" aria-label="Remover">✕</button></div>`).join(''); };
+  drawOps();
+  $('opList').oninput = e => { const t = e.target; if (t.dataset.i != null) ops[t.dataset.i][t.dataset.k] = t.value; };
+  $('opList').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; const o = ops[b.dataset.del]; if (DB.casas.some(c => c.operadora === o.id)) return toast('Há casas com esta operadora'); ops.splice(b.dataset.del, 1); drawOps(); };
+  $('m_addOp').onclick = () => { ops.push({id:uid(), nome:'Nova', cor:'#00a0a0'}); drawOps(); };
+  $('m_saveS').onclick = () => {
+    const n = (id, d) => Math.max(0, parseInt($(id).value) || d);
+    Object.assign(s, {contrato:n('s_c', 20) || 20, calcInicio:$('s_ci').value === '1', avisoRen:n('s_ar', 60), avisoExt:n('s_ae', 30), ops:ops.filter(o => o.nome.trim())});
+    save(); for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); toast('Definições guardadas');
+  };
+  $('m_bk').onclick = () => baixar(new Blob([JSON.stringify(DB, null, 1)], {type:'application/json'}), `mapa-clientes-${isoD(today())}.json`);
+  $('m_rs').onclick = () => escolher('.json,application/json', async f => {
+    try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.casas)) throw 0; if (!await pergunta(`Substituir os dados atuais por esta cópia (${d.casas.length} casas)?`, 'Substituir')) return; DB = d; save(); for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); menu(); toast('Cópia restaurada'); }
+    catch(e) { toast('Ficheiro de cópia inválido'); }
+  });
+  $('m_impX').onclick = () => escolher('.xlsx,.xls,.csv', importarExcel);
+  $('m_expX').onclick = exportarExcel;
+}
+$('menuBtn').onclick = () => $('sheet').dataset.view === 'menu' ? fechar() : menu();
+
+function escolher(accept, fn) { const i = $('fileIn'); i.value = ''; i.accept = accept; i.onchange = () => i.files[0] && fn(i.files[0]); i.click(); }
+function baixar(blob, nome) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+
+const COLS = ['Nome do cliente','Contribuinte (NIF)','Rua','Data de registo','Extras (Sim/Não)','Meses em falta extras','Fim dos extras','Dias restantes extras','Lembrete extras','Data de início','Meses em falta contrato','Data de renovação','Dias para renovar','Lembrete renovação','Notas'];
+const toIso = v => { if (v instanceof Date) return isoD(new Date(v.getFullYear(), v.getMonth(), v.getDate())); if (typeof v === 'number' && window.XLSX) { const d = XLSX.SSF.parse_date_code(v); return d ? isoD(new Date(d.y, d.m - 1, d.d)) : ''; } const m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(String(v || '').trim()); if (m) return isoD(new Date(+m[3], m[2] - 1, +m[1])); return /^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : ''; };
+
+async function importarExcel(f) {
+  if (!window.XLSX) return toast('Sem ligação: não foi possível ler o Excel');
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), {cellDates:true});
+    const ws = wb.Sheets['Clientes'] || wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''});
+    const h = rows.findIndex(r => r.some(v => String(v).trim().toLowerCase() === 'nome do cliente'));
+    if (h < 0) return toast('Não encontrei a coluna “Nome do cliente”');
+    const norm = v => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const head = rows[h].map(norm);
+    const ix = n => head.indexOf(norm(n));
+    const g = (r, n) => { const i = ix(n); return i < 0 ? '' : r[i]; };
+    let novos = 0, atual = 0;
+    for (const r of rows.slice(h + 1)) {
+      const nome = String(g(r, 'Nome do cliente')).trim();
+      if (!nome || /^exemplo/i.test(nome)) continue;
+      const nif = String(g(r, 'Contribuinte (NIF)')).trim();
+      const dados = {nome, nif, morada:String(g(r, 'Rua')).trim(), registo:toIso(g(r, 'Data de registo')), extras:/^s/i.test(String(g(r, 'Extras (Sim/Não)'))) ? 'Sim' : 'Não',
+        extrasFalta:String(g(r, 'Meses em falta extras') || ''), inicio:toIso(g(r, 'Data de início')),
+        contratoFalta:String(g(r, 'Meses em falta contrato') || ''), notas:String(g(r, 'Notas') || '')};
+      const opn = String(g(r, 'Operadora') || '').trim().toLowerCase();
+      const ex = DB.casas.find(c => (nif && c.nif === nif) || (!nif && c.nome === nome));
+      if (ex) { Object.assign(ex, dados); atual++; }
+      else { DB.casas.push({id:uid(), lat:null, lng:null, operadora:(DB.settings.ops.find(o => o.nome.toLowerCase() === opn) || {id:'vodafone'}).id, estado:'cliente', telefone:'', criado:new Date().toISOString(), ...dados}); novos++; }
+    }
+    save(); draw(); lista();
+    toast(`${novos} clientes novos, ${atual} atualizados`);
+  } catch(e) { toast('Não foi possível ler este ficheiro'); }
+}
+
+function exportarExcel() {
+  if (!window.XLSX) return toast('Sem ligação: não foi possível criar o Excel');
+  const d = v => v ? parseD(v) : '';
+  const data = [COLS.concat(['Operadora','Estado','Telefone','Latitude','Longitude'])];
+  for (const c of DB.casas) {
+    const r = calc(c);
+    data.push([c.nome, c.nif, c.morada, d(c.registo), c.extras, c.extrasFalta ? +c.extrasFalta : '', r.fimExt || '', r.dExt ?? '', extTxt(r), d(c.inicio), c.contratoFalta ? +c.contratoFalta : '', r.renova || '', r.dRen ?? '', renTxt(r), c.notas, op(c.operadora).nome, est(c.estado).nome, c.telefone, c.lat ?? '', c.lng ?? '']);
+  }
+  const ws = XLSX.utils.aoa_to_sheet(data, {cellDates:true, dateNF:'dd/mm/yyyy'});
+  ws['!cols'] = data[0].map((h, i) => ({wch:[24,14,32][i] || 16}));
+  for (const k in ws) if (ws[k] && ws[k].t === 'd') ws[k].z = 'dd/mm/yyyy';
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Clientes');
+  const out = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+  baixar(new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), `clientes-mapa-${isoD(today())}.xlsx`);
+}
+
+draw();
+if (!DB.casas.length && !localStorage.getItem(KEY + '.visto')) { try { localStorage.setItem(KEY + '.visto', '1'); } catch(e) {} menu(); }
+}
+</script>
+</body>
+</html>
