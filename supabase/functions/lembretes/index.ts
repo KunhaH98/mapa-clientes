@@ -15,7 +15,8 @@ const dias = (t: number) => Math.round((t - hojeLx()) / 864e5);
 
 // deno-lint-ignore no-explicit-any
 function resumo(db: any, semanal: boolean) {
-  const s = { contrato: 20, calcInicio: false, avisoMeses: 4, avisoExt: 30, ...(db.settings || {}) };
+  const s = { contrato: 24, calcInicio: true, avisoMeses: 4, avisoExt: 30, ...(db.settings || {}) };
+  if (!s.fimAuto) Object.assign(s, { contrato: 24, calcInicio: true });   // sem data de fim: início + 2 anos
   const meses = +(s.avisoMeses ?? 4);
   const hoje: string[] = [], aviso: string[] = [], ext: string[] = [];
   let podem = 0, breve = 0;

@@ -216,11 +216,13 @@ const DEF_OPS = [
   {id:'outra',    nome:'Outra',    cor:'#9b59b6'},
   {id:'nenhuma',  nome:'Sem operadora', cor:'#b8bec6'}
 ];
-const blank = () => ({v:1, settings:{contrato:20, calcInicio:false, avisoMeses:4, avisoExt:30, ops:DEF_OPS.map(o=>({...o}))}, casas:[], view:null});
+const blank = () => ({v:1, settings:{contrato:24, calcInicio:true, fimAuto:true, avisoMeses:4, avisoExt:30, ops:DEF_OPS.map(o=>({...o}))}, casas:[], view:null});
 let DB;
 try { DB = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch(e) { DB = blank(); }
 if (!DB.settings) DB.settings = blank().settings;
 if (DB.settings.avisoMeses == null) DB.settings.avisoMeses = 4;
+/* sem data de fim, o contrato acaba 2 anos depois do início (pedido do Tiago, 21/12) */
+if (!DB.settings.fimAuto) Object.assign(DB.settings, {contrato:24, calcInicio:true, fimAuto:true});
 if (!Array.isArray(DB.casas)) DB.casas = [];
 /* Memória: guarda em dois sítios do telemóvel (localStorage + IndexedDB). Se um se perder, recupera do outro. */
 const idb = (mode, fn) => new Promise((res, rej) => { try { const o = indexedDB.open('mapaClientes', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => { const t = o.result.transaction('kv', mode), r = fn(t.objectStore('kv')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }; o.onerror = () => rej(o.error); } catch(e) { rej(e); } });
@@ -247,13 +249,13 @@ const today = () => { const n = new Date(); return new Date(n.getFullYear(), n.g
 const days = d => Math.round((d - today()) / 864e5);
 
 function calc(c) {
-  const s = DB.settings, r = {};
+  const s = DB.settings.fimAuto ? DB.settings : {...DB.settings, contrato:24, calcInicio:true}, r = {};
   /* Mesma regra do Excel: data de registo + meses em falta; ou, se ativado, início + meses do contrato */
   const reg = parseD(c.registo), ini = parseD(c.inicio);
   const fim = parseD(c.fim);
   if (fim) r.renova = fim;   /* data de fim escrita à mão tem prioridade */
   else if (reg && +c.contratoFalta > 0) r.renova = edate(reg, c.contratoFalta);
-  else if (!(+c.contratoFalta > 0) && s.calcInicio && ini) r.renova = edate(ini, s.contrato);
+  else if (!(+c.contratoFalta > 0) && s.calcInicio && ini) { r.renova = edate(ini, s.contrato); r.auto = true; }
   if (r.renova) {
     r.dRen = days(r.renova);
     r.aviso = edate(r.renova, -(s.avisoMeses ?? 4));   /* dia do aviso: X meses antes do fim */
@@ -437,6 +439,20 @@ async function morada(lat, lng) {
 }
 
 /* ================== Ficha da casa / cliente ================== */
+/* Datas escritas à mão (dd/mm/aaaa): no iPhone o campo de data nativo não deixa escrever */
+const isoParaPt = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+const ptParaIso = v => {
+  const m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/.exec(String(v || '').trim()); if (!m) return '';
+  const d = +m[1], mo = +m[2], y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
+};
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.classList || !t.classList.contains('dt') || e.inputType === 'deleteContentBackward') return;
+  if (/[\/.\-]/.test(t.value) && !/^\d{2}\/(\d{2}\/?\d*|\d{0,2})$/.test(t.value)) { t.value = t.value.replace(/[^\d\/.\-]/g, ''); return; }   /* quem escreve 1/3/25 à mão fica como escreveu */
+  const n = t.value.replace(/\D/g, '').slice(0, 8);
+  t.value = n.length > 4 ? `${n.slice(0, 2)}/${n.slice(2, 4)}/${n.slice(4)}` : n.length > 2 ? `${n.slice(0, 2)}/${n.slice(2)}` : n;
+}, true);
 function abrirCasa(id) {
   const c = DB.casas.find(x => x.id === id); if (!c) return;
   editId = id; draw();
@@ -458,16 +474,16 @@ function abrirCasa(id) {
         <div><label for="f_tel">Telefone</label><input id="f_tel" type="tel" value="${esc(c.telefone)}"></div>
       </div>
       <div class="row">
-        <div><label for="f_ini">Data de início do contrato</label><input id="f_ini" type="date" value="${esc(c.inicio)}"></div>
+        <div><label for="f_ini">Data de início do contrato</label><input id="f_ini" class="dt" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${isoParaPt(c.inicio)}"></div>
         <div><label for="f_op">Operadora</label><select id="f_op">${DB.settings.ops.map(o => `<option value="${esc(o.id)}"${c.operadora === o.id ? ' selected' : ''}>${esc(o.nome)}</option>`).join('')}</select></div>
       </div>
       <div class="row">
-        <div><label for="f_fim">Data de fim do contrato</label><input id="f_fim" type="date" value="${esc(c.fim)}"></div>
+        <div><label for="f_fim">Data de fim do contrato</label><input id="f_fim" class="dt" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${isoParaPt(c.fim)}"></div>
         <div></div>
       </div>
       <details style="margin-top:8px"${c.contratoFalta && !c.fim ? ' open' : ''}><summary class="muted" style="cursor:pointer;padding:6px 0">Não sei a data de fim: usar meses em falta</summary>
         <div class="row">
-          <div><label for="f_reg">Data de registo</label><input id="f_reg" type="date" value="${esc(c.registo)}"></div>
+          <div><label for="f_reg">Data de registo</label><input id="f_reg" class="dt" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${isoParaPt(c.registo)}"></div>
           <div><label for="f_cm">Meses em falta do contrato</label><input id="f_cm" type="number" min="0" inputmode="numeric" placeholder="ex.: 11" value="${esc(c.contratoFalta)}"></div>
         </div>
         <p class="muted" style="margin:6px 0 0">Se escrever a data de fim, é essa que conta.</p>
@@ -495,16 +511,17 @@ function abrirCasa(id) {
   /* a operadora ao lado da data de início e os botões de cima são o mesmo campo */
   $('segOp').addEventListener('click', () => { $('f_op').value = st.operadora; });
   $('f_op').onchange = () => { st.operadora = $('f_op').value; $('segOp').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.op === st.operadora)); upd(); };
-  const lerForm = () => ({...c, ...st, morada:$('f_morada').value.trim(), nome:$('f_nome').value.trim(), nif:$('f_nif').value.trim(), telefone:$('f_tel').value.trim(), registo:$('f_reg').value, inicio:$('f_ini').value, fim:$('f_fim').value, contratoFalta:$('f_cm').value, extrasFalta:$('f_em').value, notas:$('f_notas').value});
+  const lerForm = () => ({...c, ...st, morada:$('f_morada').value.trim(), nome:$('f_nome').value.trim(), nif:$('f_nif').value.trim(), telefone:$('f_tel').value.trim(), registo:ptParaIso($('f_reg').value), inicio:ptParaIso($('f_ini').value), fim:ptParaIso($('f_fim').value), contratoFalta:$('f_cm').value, extrasFalta:$('f_em').value, notas:$('f_notas').value});
   function upd() {
     const t = lerForm(), r = calc(t);
+    $('f_fim').placeholder = r.auto ? fmtD(r.renova) + ' (automático)' : 'dd/mm/aaaa';
     /* Ligar e WhatsApp: números portugueses de 9 dígitos ganham o +351 */
     let n = String(t.telefone || '').replace(/[^\d+]/g, '').replace(/^00/, '+');
     if (/^\d{9}$/.test(n)) n = '+351' + n;
     const wa = n.replace(/\D/g, '');
     $('contacto').innerHTML = wa.length >= 9 ? `<a class="btn" href="tel:${esc(n)}">Ligar</a><a class="btn" style="background:#25d366;color:#fff" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : '';
     $('extF').style.display = t.extras === 'Sim' ? '' : 'none';
-    $('renBox').innerHTML = r.renova ? `<div class="status st-${r.ren}"><strong>${renTxt(r)}</strong>Contrato acaba a ${fmtD(r.renova)} · ${diasTxt(r.dRen)}<br>${r.ren === 'ok' ? 'Aviso no telemóvel a ' + fmtD(r.aviso) + ' (' + (DB.settings.avisoMeses ?? 4) + ' meses antes)' : r.ren === 'soon' ? 'Já está nos últimos ' + (DB.settings.avisoMeses ?? 4) + ' meses' : 'O contrato já terminou'}</div>` : '';
+    $('renBox').innerHTML = r.renova ? `<div class="status st-${r.ren}"><strong>${renTxt(r)}</strong>Contrato acaba a ${fmtD(r.renova)}${r.auto ? ' (início + ' + DB.settings.contrato + ' meses)' : ''} · ${diasTxt(r.dRen)}<br>${r.ren === 'ok' ? 'Aviso no telemóvel a ' + fmtD(r.aviso) + ' (' + (DB.settings.avisoMeses ?? 4) + ' meses antes)' : r.ren === 'soon' ? 'Já está nos últimos ' + (DB.settings.avisoMeses ?? 4) + ' meses' : 'O contrato já terminou'}</div>` : '';
     $('extBox').innerHTML = r.fimExt ? `<div class="status st-${r.ext === 'end' ? 'now' : r.ext}"><strong>${extTxt(r)}</strong>Extras acabam a ${fmtD(r.fimExt)} · ${diasTxt(r.dExt)}</div>` : '';
   }
   $('ficha').oninput = upd; upd();
@@ -654,15 +671,15 @@ function menu() {
     </div>
     <h3>Lembretes (iguais à folha Definições do Excel)</h3>
     <div class="row">
-      <div><label for="s_ci">Sem meses em falta, calcular pela data de início?</label><select id="s_ci"><option value="0"${s.calcInicio ? '' : ' selected'}>Não</option><option value="1"${s.calcInicio ? ' selected' : ''}>Sim</option></select></div>
-      <div><label for="s_c">Meses do contrato até poder renovar</label><input id="s_c" type="number" min="1" value="${s.contrato}"></div>
+      <div><label for="s_ci">Sem data de fim, calcular pela data de início?</label><select id="s_ci"><option value="0"${s.calcInicio ? '' : ' selected'}>Não</option><option value="1"${s.calcInicio ? ' selected' : ''}>Sim</option></select></div>
+      <div><label for="s_c">Duração do contrato (meses)</label><input id="s_c" type="number" min="1" value="${s.contrato}"></div>
       <div><label for="s_am">Avisar fim do contrato (meses antes)</label><input id="s_am" type="number" min="0" max="24" value="${s.avisoMeses ?? 4}"></div>
       <div><label for="s_ae">Avisar fim extras (dias antes)</label><input id="s_ae" type="number" min="0" value="${s.avisoExt}"></div>
     </div>
     <h3>Operadoras e cores das bandeiras</h3>
     <div id="opList"></div>
     <div class="btns"><button class="btn" id="m_addOp">+ Operadora</button><button class="btn pri" id="m_saveS">Guardar definições</button></div>
-    <p class="muted">Versão da app: 21/12 · 14h45</p>
+    <p class="muted">Versão da app: 21/12 · 17h10</p>
     <h3>Legenda</h3>
     <p class="muted">A cor da bandeira é a operadora. A bolinha no canto é o estado: <span style="color:#0a5cff">●</span> por visitar, <span style="color:#7b4dff">●</span> voltar, <span style="color:#00a05a">●</span> cliente, <span style="color:#8a929c">●</span> sem interesse, <b style="color:#e67700">!</b> renovação ou extras a chegar, <b style="color:#d62828">!</b> já pode renovar. Toque longo no mapa também cria uma casa.</p>
   `, 'menu');
@@ -674,7 +691,7 @@ function menu() {
   $('m_addOp').onclick = () => { ops.push({id:uid(), nome:'Nova', cor:'#00a0a0'}); drawOps(); };
   $('m_saveS').onclick = () => {
     const n = (id, d) => Math.max(0, parseInt($(id).value) || d);
-    Object.assign(s, {contrato:n('s_c', 20) || 20, calcInicio:$('s_ci').value === '1', avisoMeses:n('s_am', 4), avisoExt:n('s_ae', 30), ops:ops.filter(o => o.nome.trim())});
+    Object.assign(s, {contrato:n('s_c', 24) || 24, calcInicio:$('s_ci').value === '1', avisoMeses:n('s_am', 4), avisoExt:n('s_ae', 30), ops:ops.filter(o => o.nome.trim())});
     DB.settingsAt = new Date().toISOString(); save(); for (const m of markers.values()) map.removeLayer(m); markers.clear(); draw(); toast('Definições guardadas');
   };
   $('m_bk').onclick = copiaSeguranca;
