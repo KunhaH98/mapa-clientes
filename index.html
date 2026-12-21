@@ -459,7 +459,11 @@ function abrirCasa(id) {
       </div>
       <div class="row">
         <div><label for="f_ini">Data de início do contrato</label><input id="f_ini" type="date" value="${esc(c.inicio)}"></div>
+        <div><label for="f_op">Operadora</label><select id="f_op">${DB.settings.ops.map(o => `<option value="${esc(o.id)}"${c.operadora === o.id ? ' selected' : ''}>${esc(o.nome)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
         <div><label for="f_fim">Data de fim do contrato</label><input id="f_fim" type="date" value="${esc(c.fim)}"></div>
+        <div></div>
       </div>
       <details style="margin-top:8px"${c.contratoFalta && !c.fim ? ' open' : ''}><summary class="muted" style="cursor:pointer;padding:6px 0">Não sei a data de fim: usar meses em falta</summary>
         <div class="row">
@@ -488,6 +492,9 @@ function abrirCasa(id) {
   const st = {operadora:c.operadora, estado:c.estado, extras:c.extras || 'Não'};
   const seg = (box, attr, key) => $(box).onclick = e => { const b = e.target.closest(`[data-${attr}]`); if (!b) return; st[key] = b.dataset[attr]; $(box).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); upd(); };
   seg('segOp', 'op', 'operadora'); seg('segEst', 'est', 'estado'); seg('segExt', 'ext', 'extras');
+  /* a operadora ao lado da data de início e os botões de cima são o mesmo campo */
+  $('segOp').addEventListener('click', () => { $('f_op').value = st.operadora; });
+  $('f_op').onchange = () => { st.operadora = $('f_op').value; $('segOp').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.op === st.operadora)); upd(); };
   const lerForm = () => ({...c, ...st, morada:$('f_morada').value.trim(), nome:$('f_nome').value.trim(), nif:$('f_nif').value.trim(), telefone:$('f_tel').value.trim(), registo:$('f_reg').value, inicio:$('f_ini').value, fim:$('f_fim').value, contratoFalta:$('f_cm').value, extrasFalta:$('f_em').value, notas:$('f_notas').value});
   function upd() {
     const t = lerForm(), r = calc(t);
@@ -585,8 +592,8 @@ function tabela() {
   const cls = t => t === 'now' || t === 'end' ? 'now' : t === 'soon' ? 'soon' : t ? 'ok' : '';
   sheet(`Clientes (${vis.length})`, `
     <div class="btns" style="margin:0 0 10px"><button class="btn" id="b_lista">← Lista</button><button class="btn pri" id="b_novoCli2">+ Cliente</button></div>
-    <div class="scroll"><table class="tab"><thead><tr>${['Nome','NIF','Rua','Registo','Extras','Fim extras','Dias extras','Lembrete extras','Início do contrato','Fim do contrato','Dias até ao fim','Lembrete','Notas'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
-    ${vis.map(c => { const r = calc(c); return `<tr data-id="${esc(c.id)}"><td><b>${esc(c.nome || '—')}</b></td><td>${esc(c.nif)}</td><td>${esc(c.morada)}</td><td>${fmtD(parseD(c.registo))}</td><td>${esc(c.extras)}</td><td>${fmtD(r.fimExt)}</td><td>${r.dExt ?? ''}</td><td>${r.ext ? `<span class="tag ${cls(r.ext)}">${extTxt(r)}</span>` : ''}</td><td>${fmtD(parseD(c.inicio))}</td><td>${fmtD(r.renova)}</td><td>${r.dRen ?? ''}</td><td>${r.ren ? `<span class="tag ${cls(r.ren)}">${renTxt(r)}</span>` : ''}</td><td>${esc(c.notas)}</td></tr>`; }).join('')}
+    <div class="scroll"><table class="tab"><thead><tr>${['Nome','NIF','Rua','Registo','Extras','Fim extras','Dias extras','Lembrete extras','Início do contrato','Operadora','Fim do contrato','Dias até ao fim','Lembrete','Notas'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
+    ${vis.map(c => { const r = calc(c); return `<tr data-id="${esc(c.id)}"><td><b>${esc(c.nome || '—')}</b></td><td>${esc(c.nif)}</td><td>${esc(c.morada)}</td><td>${fmtD(parseD(c.registo))}</td><td>${esc(c.extras)}</td><td>${fmtD(r.fimExt)}</td><td>${r.dExt ?? ''}</td><td>${r.ext ? `<span class="tag ${cls(r.ext)}">${extTxt(r)}</span>` : ''}</td><td>${fmtD(parseD(c.inicio))}</td><td style="white-space:nowrap"><span class="dot" style="display:inline-block;vertical-align:middle;width:10px;height:10px;border-radius:50%;margin-right:5px;background:${esc(op(c.operadora).cor)}"></span>${esc(op(c.operadora).nome)}</td><td>${fmtD(r.renova)}</td><td>${r.dRen ?? ''}</td><td>${r.ren ? `<span class="tag ${cls(r.ren)}">${renTxt(r)}</span>` : ''}</td><td>${esc(c.notas)}</td></tr>`; }).join('')}
     </tbody></table></div>
     ${vis.length ? '<p class="muted">Toque numa linha para abrir a ficha. Deslize para o lado para ver todas as colunas.</p>' : '<p class="muted">Ainda não há clientes. Toque em “+ Cliente” ou importe o Excel no menu.</p>'}`, 'tabela');
   $('sheet').classList.add('wide');
@@ -655,7 +662,7 @@ function menu() {
     <h3>Operadoras e cores das bandeiras</h3>
     <div id="opList"></div>
     <div class="btns"><button class="btn" id="m_addOp">+ Operadora</button><button class="btn pri" id="m_saveS">Guardar definições</button></div>
-    <p class="muted">Versão da app: 21/12 · 15h40</p>
+    <p class="muted">Versão da app: 21/12 · 14h45</p>
     <h3>Legenda</h3>
     <p class="muted">A cor da bandeira é a operadora. A bolinha no canto é o estado: <span style="color:#0a5cff">●</span> por visitar, <span style="color:#7b4dff">●</span> voltar, <span style="color:#00a05a">●</span> cliente, <span style="color:#8a929c">●</span> sem interesse, <b style="color:#e67700">!</b> renovação ou extras a chegar, <b style="color:#d62828">!</b> já pode renovar. Toque longo no mapa também cria uma casa.</p>
   `, 'menu');
