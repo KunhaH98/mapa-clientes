@@ -15,7 +15,8 @@ const dias = (t: number) => Math.round((t - hojeLx()) / 864e5);
 
 // deno-lint-ignore no-explicit-any
 function resumo(db: any, semanal: boolean) {
-  const s = { contrato: 20, calcInicio: false, avisoRen: 60, avisoExt: 30, ...(db.settings || {}) };
+  const s = { contrato: 20, calcInicio: false, avisoMeses: 4, avisoExt: 30, ...(db.settings || {}) };
+  const meses = +(s.avisoMeses ?? 4);
   const hoje: string[] = [], aviso: string[] = [], ext: string[] = [];
   let podem = 0, breve = 0;
   for (const c of db.casas || []) {
@@ -23,13 +24,17 @@ function resumo(db: any, semanal: boolean) {
     const nome = c.nome || c.morada || 'Cliente';
     const reg = parseD(c.registo), ini = parseD(c.inicio);
     let ren: number | null = null;
-    if (reg && +c.contratoFalta > 0) ren = edate(reg, +c.contratoFalta);
+    const fim = parseD(c.fim);
+    if (fim) ren = Date.UTC(fim.y, fim.m, fim.d);   // data de fim escrita à mão tem prioridade
+    else if (reg && +c.contratoFalta > 0) ren = edate(reg, +c.contratoFalta);
     else if (!(+c.contratoFalta > 0) && s.calcInicio && ini) ren = edate(ini, +s.contrato);
     if (ren !== null) {
       const d = dias(ren);
-      if (d <= 0) podem++; else if (d <= s.avisoRen) breve++;
+      const r = new Date(ren), dAviso = dias(edate({ y: r.getUTCFullYear(), m: r.getUTCMonth(), d: r.getUTCDate() }, -meses));
+      if (d <= 0) podem++; else if (dAviso <= 0) breve++;
       if (d === 0) hoje.push(nome);
-      else if (d === +s.avisoRen || d === 30 || d === 7 || d === 1) aviso.push(`${nome} (${d} ${d === 1 ? 'dia' : 'dias'})`);
+      else if (dAviso === 0) aviso.push(`${nome} (faltam ${meses} meses)`);
+      else if (d === 30 || d === 7 || d === 1) aviso.push(`${nome} (${d} ${d === 1 ? 'dia' : 'dias'})`);
     }
     if (c.extras === 'Sim' && reg && +c.extrasFalta > 0) {
       const d = dias(edate(reg, +c.extrasFalta));
@@ -37,10 +42,10 @@ function resumo(db: any, semanal: boolean) {
     }
   }
   const linhas: string[] = [];
-  if (hoje.length) linhas.push(`Podem renovar hoje: ${hoje.join(', ')}`);
-  if (aviso.length) linhas.push(`Renovação a chegar: ${aviso.join(', ')}`);
+  if (hoje.length) linhas.push(`Contrato acaba hoje: ${hoje.join(', ')}`);
+  if (aviso.length) linhas.push(`Fim de contrato a chegar: ${aviso.join(', ')}`);
   if (ext.length) linhas.push(`Extras a terminar: ${ext.join(', ')}`);
-  if (semanal && (podem || breve)) linhas.push(`Esta semana: ${podem} podem renovar, ${breve} renovam em breve.`);
+  if (semanal && (podem || breve)) linhas.push(`Esta semana: ${podem} contratos terminados, ${breve} acabam nos próximos ${meses} meses.`);
   return linhas;
 }
 
